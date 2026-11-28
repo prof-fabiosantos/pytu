@@ -177,3 +177,9 @@ test('contorno do município de Manaus (IBGE): arquivo pequeno e inteiro dentro 
  const b=RECORTES.manaus.bbox;for(const [lon,lat] of j.features[0].geometry.coordinates.flat())assert(lon>b[0]&&lon<b[2]&&lat>b[1]&&lat<b[3]);
  const mb=mercatorBox(b,RECORTES.manaus.width);assert((mb.bbox[2]-mb.bbox[0])/mb.width<=1500);
 });
+test('visão usa o recorte gravado com cada imagem, não o recorte atual do código',async()=>{
+ const m=memory(),api=fakeApi();const view=await createFotoCollector({...m,request:api.request,env,now:after}).collect(true);
+ assert.deepEqual(m.doc.value.images.manaus.bbox,RECORTES.manaus.bbox);assert.deepEqual(view.images.manaus.bounds,[[RECORTES.manaus.bbox[1],RECORTES.manaus.bbox[0]],[RECORTES.manaus.bbox[3],RECORTES.manaus.bbox[2]]]);
+ const old={...m.doc.value,images:{...m.doc.value.images,manaus:{...m.doc.value.images.manaus,bbox:[-61.2,-4.2,-59,-2.2]}}};
+ assert.deepEqual(fotoView(old,after()).images.manaus.bounds,[[-4.2,-61.2],[-2.2,-59]]);
+});
