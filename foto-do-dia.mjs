@@ -37,10 +37,11 @@ export function mercatorBox([w,s,e,n],width){
  return {bbox:[x0,y0,x1,y1],width,height:Math.round(width*(y1-y0)/(x1-x0))};
 }
 // Cor verdadeira do exemplo oficial do CDSE (B08,B06,B04 com ganho 2,5). Cinza-escuro só onde não há passagem;
-// pixels inválidos com valor (saturação em nuvens brilhantes, visto em teste real) ficam brancos, não "sem passagem".
+// Pixels inválidos dentro da faixa (saturação em nuvens brilhantes, visto em teste real) ficam brancos:
+// o ângulo solar (SZA) existe em toda a faixa da passagem, inclusive onde as bandas saturam.
 export const EVALSCRIPT=`//VERSION=3
-function setup(){return {input:["B08","B06","B04","dataMask"],output:{bands:3}};}
-function evaluatePixel(s){if(s.dataMask===0&&!(s.B08>0||s.B06>0||s.B04>0))return [0.12,0.12,0.12];if(s.dataMask===0)return [1,1,1];return [2.5*s.B08,2.5*s.B06,2.5*s.B04];}`;
+function setup(){return {input:["B08","B06","B04","SZA","dataMask"],output:{bands:3}};}
+function evaluatePixel(s){if(s.dataMask===0)return s.SZA>0?[1,1,1]:[0.12,0.12,0.12];return [2.5*s.B08,2.5*s.B06,2.5*s.B04];}`;
 export function processBody(recorte,from,to){
  const box=mercatorBox(RECORTES[recorte].bbox,RECORTES[recorte].width);
  return {input:{bounds:{bbox:box.bbox,properties:{crs:'http://www.opengis.net/def/crs/EPSG/0/3857'}},data:[{type:'sentinel-3-olci',dataFilter:{timeRange:{from,to},mosaickingOrder:'mostRecent'}}]},output:{width:box.width,height:box.height,responses:[{identifier:'default',format:{type:'image/jpeg',quality:82}}]},evalscript:EVALSCRIPT};
@@ -84,7 +85,8 @@ export function validateClassification(raw){
 export function crossCheck(classification,aod){
  if(!classification)return {classification,conferencia:'sem_classificacao'};
  if(typeof aod!=='number'||!Number.isFinite(aod))return {classification,conferencia:'sem_aod'};
- const m=classification.fumaca_manaus;if(m==='indeterminado')return {classification,conferencia:'nao_aplicavel'};
+ const m=classification.fumaca_manaus;// Sem conclusão sobre Manaus, ou "não visível" sob muitas nuvens: o AOD não confirma nem contradiz a imagem.
+ if(m==='indeterminado'||(m==='nao_visivel'&&classification.nuvens==='muitas'))return {classification,conferencia:'nao_aplicavel'};
  const conflict=(['densa','moderada'].includes(m)&&aod<AOD_SMOKE_MIN)||(m==='nao_visivel'&&classification.nuvens!=='muitas'&&aod>AOD_CLEAR_MAX);
  return conflict?{classification:{...classification,fumaca_manaus:'indeterminado',descricao:null},conferencia:'discordancia'}:{classification,conferencia:'coerente'};
 }

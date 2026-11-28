@@ -30,7 +30,8 @@ test('conferência CAMS: coerente, discordância nos dois sentidos e sem AOD',()
  const low=crossCheck(c,AOD_SMOKE_MIN-0.01);assert.equal(low.conferencia,'discordancia');assert.equal(low.classification.fumaca_manaus,'indeterminado');assert.equal(low.classification.descricao,null);assert.equal(low.classification.fumaca_regional,'moderada');
  const clear=validateClassification({...valid,fumaca_manaus:'nao_visivel',nuvens:'poucas'});
  assert.equal(crossCheck(clear,AOD_CLEAR_MAX+0.1).conferencia,'discordancia');
- assert.equal(crossCheck({...clear,nuvens:'muitas'},AOD_CLEAR_MAX+0.1).conferencia,'coerente');
+ assert.equal(crossCheck({...clear,nuvens:'muitas'},AOD_CLEAR_MAX+0.1).conferencia,'nao_aplicavel');
+ assert.equal(crossCheck(clear,0.3).conferencia,'coerente');
  assert.equal(crossCheck(c,null).conferencia,'sem_aod');assert.equal(crossCheck(c,null).classification,c);
  assert.equal(crossCheck(null,0.5).conferencia,'sem_classificacao');
  assert.equal(crossCheck({...c,fumaca_manaus:'indeterminado'},1.5).conferencia,'nao_aplicavel');
@@ -62,7 +63,7 @@ test('EPSG:3857: conversão do bbox e corpo do Process API',()=>{
  assert.equal(body.input.data[0].type,'sentinel-3-olci');assert.equal(body.input.data[0].dataFilter.mosaickingOrder,'mostRecent');
  assert.deepEqual(body.input.data[0].dataFilter.timeRange,{from:'2026-11-26T12:00:00.000Z',to:'2026-11-27T18:00:00.000Z'});
  assert.equal(body.output.width,1000);assert.equal(body.output.responses[0].format.type,'image/jpeg');
- for(const b of ['B08','B06','B04','dataMask','2.5'])assert(body.evalscript.includes(b));
+ for(const b of ['B08','B06','B04','SZA','dataMask','2.5'])assert(body.evalscript.includes(b));
  assert.deepEqual(catalogBody('a','b').collections,['sentinel-3-olci']);
 });
 test('Catalog real: resumo das passagens e decisão de passagem nova',()=>{
