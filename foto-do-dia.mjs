@@ -8,12 +8,19 @@ export const PROCESS_URL='https://sh.dataspace.copernicus.eu/api/v1/process';
 export const GEMINI_URL='https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
 export const AOD_URL='https://air-quality-api.open-meteo.com/v1/air-quality?latitude=-3.0509033&longitude=-60.0961954&hourly=aerosol_optical_depth&domains=cams_global&timezone=UTC&timeformat=unixtime&past_days=2&forecast_days=1';
 export const RECORTES={
- amazonas:{label:'Amazonas',bbox:[-73.9,-9.9,-56.0,2.3],width:1600},
+ amazonas:{label:'Amazonas',bbox:[-73.9,-9.9,-56.0,2.3],width:1400},
  manaus:{label:'Manaus',bbox:[-61.2,-4.2,-59.0,-2.2],width:1000}
 };
 export const IMAGE_PATH=recorte=>'pytu/foto-do-dia/'+recorte+'.jpg';
 export const DOC_PATH='pytu/foto-do-dia.json';
-export const WINDOW_HOURS=30;
+// Janela ancorada: das 11:00 UTC do dia anterior até agora. A passagem do dia sai ~14 UTC; assim o cron
+// (17:30 UTC) e coletas no fim da tarde usam o mesmo conjunto de passagens, com a manhã anterior completa.
+export const WINDOW_ANCHOR_UTC_HOUR=11;
+export function collectionWindow(now){
+ const anchor=new Date(now);anchor.setUTCHours(WINDOW_ANCHOR_UTC_HOUR,0,0,0);if(anchor.getTime()>now)anchor.setUTCDate(anchor.getUTCDate()-1);
+ return {from:new Date(anchor.getTime()-24*HOUR).toISOString(),to:new Date(now).toISOString()};
+}
+export const GAP_RGB=[0.35,0.35,0.35]; // cinza médio uniforme: área sem passagem no período
 export const CHECK_INTERVAL=3*HOUR;
 export const STALE_HOURS=36;
 // Limiares HEURÍSTICOS de AOD (550 nm, CAMS) para a conferência; precisam de calibração com casos reais de Manaus.
@@ -26,6 +33,7 @@ export const ENUMS={
 };
 export const ATTRIBUTION=year=>`Contém dados Copernicus Sentinel modificados [${year}], processados pelo Sentinel Hub (CDSE).`;
 export const NOTICE='A imagem mostra a fumaça vista de cima, no momento em que o satélite passou; ela não mede o ar que se respira. Para isso, veja os sensores e a estação no mapa.';
+export const GAP_NOTE='Faixas em cinza uniforme não tiveram passagem do satélite no período; não indicam fumaça nem nuvem.';
 export const GEMINI_UNAVAILABLE='Descrição automática indisponível nesta atualização.';
 const FORBIDDEN=['saude','perig','evit','recomend','risco','toxic','culpa','responsav','garimp','fazend','agro','pecuar','queimad','incendi','desmat','origem','causad','provocad','criminos','ilegal','respir','alerta'];
 
@@ -41,10 +49,10 @@ export function mercatorBox([w,s,e,n],width){
 // o ângulo solar (SZA) existe em toda a faixa da passagem, inclusive onde as bandas saturam.
 export const EVALSCRIPT=`//VERSION=3
 function setup(){return {input:["B08","B06","B04","SZA","dataMask"],output:{bands:3}};}
-function evaluatePixel(s){if(s.dataMask===0)return s.SZA>0?[1,1,1]:[0.12,0.12,0.12];return [2.5*s.B08,2.5*s.B06,2.5*s.B04];}`;
+function evaluatePixel(s){if(s.dataMask===0)return s.SZA>0?[1,1,1]:[${GAP_RGB}];return [2.5*s.B08,2.5*s.B06,2.5*s.B04];}`;
 export function processBody(recorte,from,to){
  const box=mercatorBox(RECORTES[recorte].bbox,RECORTES[recorte].width);
- return {input:{bounds:{bbox:box.bbox,properties:{crs:'http://www.opengis.net/def/crs/EPSG/0/3857'}},data:[{type:'sentinel-3-olci',dataFilter:{timeRange:{from,to},mosaickingOrder:'mostRecent'}}]},output:{width:box.width,height:box.height,responses:[{identifier:'default',format:{type:'image/jpeg',quality:82}}]},evalscript:EVALSCRIPT};
+ return {input:{bounds:{bbox:box.bbox,properties:{crs:'http://www.opengis.net/def/crs/EPSG/0/3857'}},data:[{type:'sentinel-3-olci',dataFilter:{timeRange:{from,to},mosaickingOrder:'mostRecent'}}]},output:{width:box.width,height:box.height,responses:[{identifier:'default',format:{type:'image/jpeg'}}]},evalscript:EVALSCRIPT};
 }
 export function catalogBody(from,to,next){return {collections:['sentinel-3-olci'],bbox:RECORTES.amazonas.bbox,datetime:from+'/'+to,limit:100,fields:{include:['id','bbox','properties.datetime'],exclude:['geometry','assets','links']},...(next?{next}:{})};}
 
@@ -112,7 +120,7 @@ export function timeSentence(pass){
  return pass.start===pass.end?`Passagem do Sentinel-3 em ${a.date} às ${a.time} (horário de Manaus).`:`Composição de passagens do Sentinel-3 entre ${a.date} às ${a.time} e ${b.date} às ${b.time} (horário de Manaus).`;
 }
 export function buildCaption({pass,classification,conferencia}){
- const lines=[timeSentence(pass)];
+ const lines=[timeSentence(pass),GAP_NOTE];
  if(!classification)lines.push(GEMINI_UNAVAILABLE);
  else{
   lines.push(REGIONAL[classification.fumaca_regional],MANAUS[classification.fumaca_manaus],CLOUDS[classification.nuvens]);
@@ -121,7 +129,7 @@ export function buildCaption({pass,classification,conferencia}){
  }
  lines.push(NOTICE);return lines;
 }
-export function altText(recorte,pass){const a=manausTime(pass.end);return `Imagem de satélite Sentinel-3 em cor verdadeira de ${RECORTES[recorte].label}, vista de cima, composta com a passagem mais recente em ${a.date} às ${a.time} (horário de Manaus). Áreas cinza-escuro não tiveram passagem no período.`;}
+export function altText(recorte,pass){const a=manausTime(pass.end);return `Imagem de satélite Sentinel-3 em cor verdadeira de ${RECORTES[recorte].label}, vista de cima, composta com a passagem mais recente em ${a.date} às ${a.time} (horário de Manaus). Faixas em cinza uniforme não tiveram passagem do satélite no período.`;}
 
 // --- Visão pública ---
 export function fotoView(state,now=Date.now(),configured=true){
@@ -139,7 +147,7 @@ export function agentSummary(view){
 }
 
 // --- Coleta ---
-const ERRORS={catalog:'Não foi possível consultar as passagens do Sentinel-3 nesta verificação.',empty:'Nenhuma passagem do Sentinel-3 encontrada nas últimas 30 horas.',process:'Não foi possível gerar as imagens do Sentinel-3 nesta verificação.',auth:'Credenciais Copernicus recusadas pelo serviço.',storage:'Não foi possível gravar as imagens no armazenamento nesta verificação.'};
+const ERRORS={catalog:'Não foi possível consultar as passagens do Sentinel-3 nesta verificação.',empty:'Nenhuma passagem do Sentinel-3 encontrada no período consultado.',process:'Não foi possível gerar as imagens do Sentinel-3 nesta verificação.',auth:'Credenciais Copernicus recusadas pelo serviço.',storage:'Não foi possível gravar as imagens no armazenamento nesta verificação.'};
 export function createFotoCollector({read,write,readImage,writeImage,request=fetch,now=Date.now,env=process.env}){
  let token=null,pending=null;
  const configured=()=>!!(env.CDSE_CLIENT_ID&&env.CDSE_CLIENT_SECRET);
@@ -173,7 +181,7 @@ export function createFotoCollector({read,write,readImage,writeImage,request=fet
   let lease;try{lease=await write({...state,lastCheck:start},old?.etag);}catch(e){if(!(e instanceof DocumentConflict))throw e;return fotoView((await read())?.value??{},now());}
   let updated={...state,lastCheck:start};
   try{
-   const to=new Date(start).toISOString(),from=new Date(start-WINDOW_HOURS*HOUR).toISOString();
+   const {from,to}=collectionWindow(start);
    const passes=summarizePasses(await catalog(from,to));
    if(!passes){updated.error=ERRORS.empty;}
    else if(!isNewPass(state,passes)){updated.error=null;}
@@ -194,7 +202,7 @@ export function createFotoCollector({read,write,readImage,writeImage,request=fet
 }
 
 // --- Gemini ---
-export const PROMPT=`Você recebe duas imagens de satélite Sentinel-3 em cor verdadeira, projetadas em Web Mercator. Imagem 1: estado do Amazonas (recorte amplo). Imagem 2: Manaus e arredores (recorte próximo, a cidade fica no centro, junto ao encontro dos rios). Áreas cinza-escuro uniformes não tiveram passagem do satélite: ignore-as.
+export const PROMPT=`Você recebe duas imagens de satélite Sentinel-3 em cor verdadeira, projetadas em Web Mercator. Imagem 1: estado do Amazonas (recorte amplo). Imagem 2: Manaus e arredores (recorte próximo, a cidade fica no centro, junto ao encontro dos rios). Faixas de cinza perfeitamente uniforme, sem textura e com bordas retas e inclinadas, são áreas sem passagem do satélite: ignore-as; NÃO são fumaça nem nuvem.
 Classifique SOMENTE o que é visível:
 - Fumaça: véu difuso cinza-azulado, cinza-amarelado ou marrom, semitransparente, que deixa a superfície (floresta, rios) aparecer borrada, sem bordas nítidas, às vezes em faixas alongadas.
 - Nuvem: branca e brilhante, opaca, com bordas definidas, textura em flocos, torres ou camadas, e frequentemente com sombras.

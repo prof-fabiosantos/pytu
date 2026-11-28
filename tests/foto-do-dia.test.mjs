@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {DocumentConflict} from '../document-store.mjs';
-import {toMercator,mercatorBox,processBody,catalogBody,summarizePasses,isNewPass,collectionDue,validateClassification,validateDescription,crossCheck,aodAt,buildCaption,manausTime,timeSentence,NOTICE,DISAGREEMENT,GEMINI_UNAVAILABLE,AOD_SMOKE_MIN,AOD_CLEAR_MAX,createFotoCollector,fotoView,agentSummary,parseGemini,geminiBody,parseRecorte,PROCESS_URL,CATALOG_URL,TOKEN_URL,GEMINI_URL,RECORTES,ATTRIBUTION} from '../foto-do-dia.mjs';
+import {toMercator,mercatorBox,processBody,catalogBody,summarizePasses,isNewPass,collectionDue,validateClassification,validateDescription,crossCheck,aodAt,buildCaption,manausTime,timeSentence,NOTICE,DISAGREEMENT,GEMINI_UNAVAILABLE,GAP_NOTE,collectionWindow,AOD_SMOKE_MIN,AOD_CLEAR_MAX,createFotoCollector,fotoView,agentSummary,parseGemini,geminiBody,parseRecorte,PROCESS_URL,CATALOG_URL,TOKEN_URL,GEMINI_URL,RECORTES,ATTRIBUTION} from '../foto-do-dia.mjs';
 import {supabaseObjectUrl} from '../media-store.mjs';
 import handler from '../api/index.mjs';
 const fixture=name=>readFile(new URL('./fixtures/'+name,import.meta.url),'utf8').then(JSON.parse);
@@ -50,20 +50,21 @@ test('legenda: horários em America/Manaus, frases fixas, discordância e aviso 
  const lines=buildCaption({pass,...checked});
  assert(lines.includes(DISAGREEMENT));assert.equal(lines.at(-1),NOTICE);assert(!lines.includes(valid.descricao));
  const ok=buildCaption({pass,classification:validateClassification(valid),conferencia:'coerente'});assert(ok.includes(valid.descricao));assert(!ok.includes(DISAGREEMENT));assert.equal(ok.at(-1),NOTICE);
- const none=buildCaption({pass,classification:null,conferencia:'sem_classificacao'});assert.deepEqual(none.slice(1),[GEMINI_UNAVAILABLE,NOTICE]);
+ const none=buildCaption({pass,classification:null,conferencia:'sem_classificacao'});assert.deepEqual(none.slice(1),[GAP_NOTE,GEMINI_UNAVAILABLE,NOTICE]);
+ assert.equal(ok[1],GAP_NOTE);
  assert.equal(ATTRIBUTION(2026),'Contém dados Copernicus Sentinel modificados [2026], processados pelo Sentinel Hub (CDSE).');
 });
 test('EPSG:3857: conversão do bbox e corpo do Process API',()=>{
  {const [x0,y0]=toMercator([0,0]);assert(Math.abs(x0)<1e-6&&Math.abs(y0)<1e-6);}
  const [x,y]=toMercator([-60,-3]);assert(Math.abs(x+6679169.45)<1);assert(Math.abs(y+334111.17)<1);
- const box=mercatorBox(RECORTES.amazonas.bbox,1600);assert.equal(box.width,1600);assert(box.height>1050&&box.height<1150,String(box.height));
+ const box=mercatorBox(RECORTES.amazonas.bbox,RECORTES.amazonas.width);assert.equal(box.width,1400);assert(box.height>900&&box.height<1000,String(box.height));
  const body=processBody('manaus','2026-11-26T12:00:00.000Z','2026-11-27T18:00:00.000Z');
  assert.equal(body.input.bounds.properties.crs,'http://www.opengis.net/def/crs/EPSG/0/3857');
  assert.deepEqual(body.input.bounds.bbox,mercatorBox(RECORTES.manaus.bbox,1000).bbox);
  assert.equal(body.input.data[0].type,'sentinel-3-olci');assert.equal(body.input.data[0].dataFilter.mosaickingOrder,'mostRecent');
  assert.deepEqual(body.input.data[0].dataFilter.timeRange,{from:'2026-11-26T12:00:00.000Z',to:'2026-11-27T18:00:00.000Z'});
  assert.equal(body.output.width,1000);assert.equal(body.output.responses[0].format.type,'image/jpeg');
- for(const b of ['B08','B06','B04','SZA','dataMask','2.5'])assert(body.evalscript.includes(b));
+ for(const b of ['B08','B06','B04','SZA','dataMask','2.5','[0.35,0.35,0.35]'])assert(body.evalscript.includes(b),b);
  assert.deepEqual(catalogBody('a','b').collections,['sentinel-3-olci']);
 });
 test('Catalog real: resumo das passagens e decisão de passagem nova',()=>{
@@ -151,4 +152,16 @@ test('rota de imagem: recorte inválido é recusado antes de ler o armazenamento
   await handler({url:'/api/foto-imagem?route=foto-imagem&'+q,method:'GET',headers:{}},res);assert.equal(status,400,q);
  }
  assert.throws(()=>supabaseObjectUrl('https://x.supabase.co','../segredo'));
+});
+test('janela ancorada às 11:00 UTC do dia anterior: cron e coleta tardia usam as mesmas passagens',()=>{
+ assert.deepEqual(collectionWindow(Date.parse('2026-11-28T17:30:00Z')),{from:'2026-11-27T11:00:00.000Z',to:'2026-11-28T17:30:00.000Z'});
+ assert.equal(collectionWindow(Date.parse('2026-11-28T20:37:00Z')).from,'2026-11-27T11:00:00.000Z');
+ assert.equal(collectionWindow(Date.parse('2026-11-28T11:00:00Z')).from,'2026-11-27T11:00:00.000Z');
+ assert.equal(collectionWindow(Date.parse('2026-11-28T09:00:00Z')).from,'2026-11-26T11:00:00.000Z');
+});
+test('coleta envia a janela ancorada ao Catalog e ao Process API',async()=>{
+ const m=memory(),bodies=[];const api=fakeApi();const request=async(u,o={})=>{if(String(u)===CATALOG_URL||String(u)===PROCESS_URL)bodies.push(JSON.parse(o.body));return api.request(u,o);};
+ const now=Date.parse('2026-11-28T17:30:00Z');await createFotoCollector({...m,request,env,now:()=>now}).collect(true);
+ assert.equal(bodies[0].datetime,'2026-11-27T11:00:00.000Z/2026-11-28T17:30:00.000Z');
+ assert.deepEqual(bodies[1].input.data[0].dataFilter.timeRange,{from:'2026-11-27T11:00:00.000Z',to:'2026-11-28T17:30:00.000Z'});
 });
