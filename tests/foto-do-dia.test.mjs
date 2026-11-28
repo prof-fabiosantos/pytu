@@ -57,14 +57,16 @@ test('legenda: horários em America/Manaus, frases fixas, discordância e aviso 
 test('EPSG:3857: conversão do bbox e corpo do Process API',()=>{
  {const [x0,y0]=toMercator([0,0]);assert(Math.abs(x0)<1e-6&&Math.abs(y0)<1e-6);}
  const [x,y]=toMercator([-60,-3]);assert(Math.abs(x+6679169.45)<1);assert(Math.abs(y+334111.17)<1);
- const box=mercatorBox(RECORTES.amazonas.bbox,RECORTES.amazonas.width);assert.equal(box.width,1400);assert(box.height>900&&box.height<1000,String(box.height));
+ const box=mercatorBox(RECORTES.amazonas.bbox,RECORTES.amazonas.width);assert.equal(box.width,1450);assert(box.height>1000&&box.height<1050,String(box.height));
+ {const b=RECORTES.amazonas.bbox;assert(b[0]<-73.8&&b[2]>-56.1&&b[1]<-9.82&&b[3]>2.25,'recorte contém o estado com margem');}
+ {const mb=mercatorBox(RECORTES.amazonas.bbox,RECORTES.amazonas.width);assert((mb.bbox[2]-mb.bbox[0])/mb.width<=1500,'pixel acima do limite de 1500 m do S3 OLCI');}
  const body=processBody('manaus','2026-11-26T12:00:00.000Z','2026-11-27T18:00:00.000Z');
  assert.equal(body.input.bounds.properties.crs,'http://www.opengis.net/def/crs/EPSG/0/3857');
  assert.deepEqual(body.input.bounds.bbox,mercatorBox(RECORTES.manaus.bbox,1000).bbox);
  assert.equal(body.input.data[0].type,'sentinel-3-olci');assert.equal(body.input.data[0].dataFilter.mosaickingOrder,'mostRecent');
  assert.deepEqual(body.input.data[0].dataFilter.timeRange,{from:'2026-11-26T12:00:00.000Z',to:'2026-11-27T18:00:00.000Z'});
  assert.equal(body.output.width,1000);assert.equal(body.output.responses[0].format.type,'image/jpeg');
- for(const b of ['B08','B06','B04','SZA','dataMask','2.5','[0.35,0.35,0.35]'])assert(body.evalscript.includes(b),b);
+ for(const b of ['B08','B06','B04','SZA','dataMask','2.5','[0.35,0.35,0.35]','mosaicking:"ORBIT"'])assert(body.evalscript.includes(b),b);
  assert.deepEqual(catalogBody('a','b').collections,['sentinel-3-olci']);
 });
 test('Catalog real: resumo das passagens e decisão de passagem nova',()=>{
@@ -153,15 +155,20 @@ test('rota de imagem: recorte inválido é recusado antes de ler o armazenamento
  }
  assert.throws(()=>supabaseObjectUrl('https://x.supabase.co','../segredo'));
 });
-test('janela ancorada às 11:00 UTC do dia anterior: cron e coleta tardia usam as mesmas passagens',()=>{
- assert.deepEqual(collectionWindow(Date.parse('2026-11-28T17:30:00Z')),{from:'2026-11-27T11:00:00.000Z',to:'2026-11-28T17:30:00.000Z'});
- assert.equal(collectionWindow(Date.parse('2026-11-28T20:37:00Z')).from,'2026-11-27T11:00:00.000Z');
- assert.equal(collectionWindow(Date.parse('2026-11-28T11:00:00Z')).from,'2026-11-27T11:00:00.000Z');
- assert.equal(collectionWindow(Date.parse('2026-11-28T09:00:00Z')).from,'2026-11-26T11:00:00.000Z');
+test('janela de um único dia, desde as 11:00 UTC mais recentes: cron e coleta tardia usam as mesmas passagens',()=>{
+ assert.deepEqual(collectionWindow(Date.parse('2026-11-28T17:30:00Z')),{from:'2026-11-28T11:00:00.000Z',to:'2026-11-28T17:30:00.000Z'});
+ assert.equal(collectionWindow(Date.parse('2026-11-28T20:37:00Z')).from,'2026-11-28T11:00:00.000Z');
+ assert.equal(collectionWindow(Date.parse('2026-11-28T11:00:00Z')).from,'2026-11-28T11:00:00.000Z');
+ assert.equal(collectionWindow(Date.parse('2026-11-28T09:00:00Z')).from,'2026-11-27T11:00:00.000Z');
 });
 test('coleta envia a janela ancorada ao Catalog e ao Process API',async()=>{
  const m=memory(),bodies=[];const api=fakeApi();const request=async(u,o={})=>{if(String(u)===CATALOG_URL||String(u)===PROCESS_URL)bodies.push(JSON.parse(o.body));return api.request(u,o);};
  const now=Date.parse('2026-11-28T17:30:00Z');await createFotoCollector({...m,request,env,now:()=>now}).collect(true);
- assert.equal(bodies[0].datetime,'2026-11-27T11:00:00.000Z/2026-11-28T17:30:00.000Z');
- assert.deepEqual(bodies[1].input.data[0].dataFilter.timeRange,{from:'2026-11-27T11:00:00.000Z',to:'2026-11-28T17:30:00.000Z'});
+ assert.equal(bodies[0].datetime,'2026-11-28T11:00:00.000Z/2026-11-28T17:30:00.000Z');
+ assert.deepEqual(bodies[1].input.data[0].dataFilter.timeRange,{from:'2026-11-28T11:00:00.000Z',to:'2026-11-28T17:30:00.000Z'});
+});
+test('contorno do IBGE: arquivo pequeno, válido e dentro do recorte do Amazonas',async()=>{
+ const raw=await readFile(new URL('../dist/amazonas-contorno.json',import.meta.url),'utf8');assert(raw.length<20000);
+ const j=JSON.parse(raw);assert.match(j.properties.fonte,/IBGE/);const g=j.features[0].geometry;assert.equal(g.type,'Polygon');
+ const b=RECORTES.amazonas.bbox;for(const [lon,lat] of g.coordinates.flat())assert(lon>b[0]&&lon<b[2]&&lat>b[1]&&lat<b[3]);
 });
