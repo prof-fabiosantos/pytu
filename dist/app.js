@@ -123,7 +123,7 @@ function fotoRender(){
  $('fotoPanel').setAttribute('aria-labelledby','fotoTab-'+fotoRecorte);
  $('fotoImg').src=img.url;$('fotoImg').alt=img.alt;$('fotoImg').width=img.width;$('fotoImg').height=img.height;
  $('fotoCaption').replaceChildren(...foto.caption.map(t=>{const p=document.createElement('p');p.textContent=t;return p;}));
- $('fotoAttribution').textContent=foto.attribution+' Copernicus Sentinel-3 OLCI, ~300 m por pixel. Áreas cinza-escuro: sem passagem no período.';
+ $('fotoAttribution').textContent=foto.attribution+' Copernicus Sentinel-3 OLCI, ~300 m por pixel. Faixas em cinza uniforme: sem passagem do satélite no período.';
  $('fotoDownload').href=img.url;$('fotoDownload').setAttribute('download','pytu-foto-do-dia-'+fotoRecorte+'.jpg');
  $('fotoMeta').textContent=' JPEG · '+Math.round(img.bytes/1024)+' KB'+(foto.classification?' · Classificação: Gemini 2.5 Flash, categorias fechadas conferidas pelo servidor':'');
  $('fotoStale').hidden=!foto.stale;$('fotoStale').textContent=foto.stale?'Imagem desatualizada: a passagem mais recente tem mais de 36 horas ('+foto.ageHours+' h). Confira os horários na legenda.':'';
