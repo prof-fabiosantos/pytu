@@ -8,17 +8,17 @@ export const PROCESS_URL='https://sh.dataspace.copernicus.eu/api/v1/process';
 export const GEMINI_URL='https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
 export const AOD_URL='https://air-quality-api.open-meteo.com/v1/air-quality?latitude=-3.0509033&longitude=-60.0961954&hourly=aerosol_optical_depth&domains=cams_global&timezone=UTC&timeformat=unixtime&past_days=2&forecast_days=1';
 export const RECORTES={
- amazonas:{label:'Amazonas',bbox:[-73.9,-9.9,-56.0,2.3],width:1400},
+ amazonas:{label:'Amazonas',bbox:[-74.5,-10.5,-55.4,2.9],width:1450}, // estado com ~0,6° de margem; ≤1500 m/px (limite do S3 OLCI)
  manaus:{label:'Manaus',bbox:[-61.2,-4.2,-59.0,-2.2],width:1000}
 };
 export const IMAGE_PATH=recorte=>'pytu/foto-do-dia/'+recorte+'.jpg';
 export const DOC_PATH='pytu/foto-do-dia.json';
-// Janela ancorada: das 11:00 UTC do dia anterior até agora. A passagem do dia sai ~14 UTC; assim o cron
-// (17:30 UTC) e coletas no fim da tarde usam o mesmo conjunto de passagens, com a manhã anterior completa.
+// Janela de um único dia: das 11:00 UTC mais recentes até agora. A passagem da manhã sai ~13–15 UTC, então
+// a imagem mostra um só momento (sem emendas entre dias); onde não houve passagem fica a faixa cinza.
 export const WINDOW_ANCHOR_UTC_HOUR=11;
 export function collectionWindow(now){
  const anchor=new Date(now);anchor.setUTCHours(WINDOW_ANCHOR_UTC_HOUR,0,0,0);if(anchor.getTime()>now)anchor.setUTCDate(anchor.getUTCDate()-1);
- return {from:new Date(anchor.getTime()-24*HOUR).toISOString(),to:new Date(now).toISOString()};
+ return {from:anchor.toISOString(),to:new Date(now).toISOString()};
 }
 export const GAP_RGB=[0.35,0.35,0.35]; // cinza médio uniforme: área sem passagem no período
 export const CHECK_INTERVAL=3*HOUR;
@@ -44,12 +44,13 @@ export function mercatorBox([w,s,e,n],width){
  const [x0,y0]=toMercator([w,s]),[x1,y1]=toMercator([e,n]);
  return {bbox:[x0,y0,x1,y1],width,height:Math.round(width*(y1-y0)/(x1-x0))};
 }
-// Cor verdadeira do exemplo oficial do CDSE (B08,B06,B04 com ganho 2,5). Cinza-escuro só onde não há passagem;
-// Pixels inválidos dentro da faixa (saturação em nuvens brilhantes, visto em teste real) ficam brancos:
-// o ângulo solar (SZA) existe em toda a faixa da passagem, inclusive onde as bandas saturam.
+// Cor verdadeira do exemplo oficial do CDSE (B08,B06,B04 com ganho 2,5). Com mosaicking TILE, cada pixel usa a
+// primeira cena válida (ordem mostRecent): some o pontilhado nas bordas entre cenas. Pixel inválido dentro da
+// faixa (saturação em nuvem brilhante, visto em teste real) fica branco, pois o ângulo solar (SZA) existe em
+// toda a faixa; cinza médio só onde nenhuma passagem cobriu o pixel no período.
 export const EVALSCRIPT=`//VERSION=3
-function setup(){return {input:["B08","B06","B04","SZA","dataMask"],output:{bands:3}};}
-function evaluatePixel(s){if(s.dataMask===0)return s.SZA>0?[1,1,1]:[${GAP_RGB}];return [2.5*s.B08,2.5*s.B06,2.5*s.B04];}`;
+function setup(){return {input:["B08","B06","B04","SZA","dataMask"],output:{bands:3},mosaicking:"ORBIT"};}
+function evaluatePixel(samples){let swath=false;for(const s of samples){if(s.dataMask===1)return [2.5*s.B08,2.5*s.B06,2.5*s.B04];if(s.SZA>0)swath=true;}return swath?[1,1,1]:[${GAP_RGB}];}`;
 export function processBody(recorte,from,to){
  const box=mercatorBox(RECORTES[recorte].bbox,RECORTES[recorte].width);
  return {input:{bounds:{bbox:box.bbox,properties:{crs:'http://www.opengis.net/def/crs/EPSG/0/3857'}},data:[{type:'sentinel-3-olci',dataFilter:{timeRange:{from,to},mosaickingOrder:'mostRecent'}}]},output:{width:box.width,height:box.height,responses:[{identifier:'default',format:{type:'image/jpeg'}}]},evalscript:EVALSCRIPT};
