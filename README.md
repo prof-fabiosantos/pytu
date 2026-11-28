@@ -58,6 +58,10 @@ Abra `.env` em um editor e preencha os valores depois de `=`. Não coloque chave
 | `PORT` | `8766` no exemplo | Porta HTTP local |
 | `BLOB_READ_WRITE_TOKEN` | Deixe vazio para uso local | Persistência privada na Vercel |
 | `CRON_SECRET` | Deixe vazio para uso local | Autorização da coleta agendada na Vercel |
+| `CDSE_CLIENT_ID` | Opcional, para a Foto do dia | Cliente OAuth do Copernicus Data Space (Sentinel Hub) |
+| `CDSE_CLIENT_SECRET` | Opcional, para a Foto do dia | Segredo do cliente OAuth do Copernicus Data Space; mantenha somente no servidor |
+
+Sem `CDSE_CLIENT_ID` e `CDSE_CLIENT_SECRET`, a Foto do dia fica "não configurada": o cartão e a camada não aparecem e o resto do site funciona igual. A classificação da foto usa a mesma `GEMINI_API_KEY`.
 
 CAMS/Open-Meteo e os arquivos INPE utilizados pelo projeto não exigem chave nesta integração. Sem uma chave de IA ou PurpleAir, o respectivo recurso fica indisponível; o sistema não cria dados de exemplo. Chamadas às APIs podem consumir créditos ou gerar cobrança. O projeto não consulta saldo nem garante duração de créditos gratuitos.
 
@@ -130,6 +134,21 @@ Invoke-RestMethod http://127.0.0.1:8766/api/evidence
 - **GeoManaus / Prefeitura de Manaus / IMPLURB:** polígonos de 64 bairros, utilizados para associação geográfica dos sensores.
 - **OMS:** referência para orientações gerais sobre fumaça e saúde. O agente não substitui aconselhamento individual ou alertas oficiais.
 
+### Foto do dia (Sentinel-3)
+
+Imagem diária em cor verdadeira do sensor OLCI dos satélites Sentinel-3A e 3B (Copernicus), gerada pelo Sentinel Hub do Copernicus Data Space Ecosystem com o mosaico "mais recente" das passagens das últimas 30 horas. Dois recortes em Web Mercator (EPSG:3857), alinhados ao mapa: Amazonas (~1600 px de largura) e Manaus (~1000 px). Avisos de interpretação:
+
+- **Resolução e horário:** pixel nativo de ~300 m. Cada satélite passa uma vez por dia, por volta das 10h em Manaus. A imagem mostra aquele instante, não o dia inteiro; o produto quase em tempo real pode levar até ~3 horas para sair.
+- **Cobertura:** entre as faixas das passagens pode haver lacunas, pintadas de cinza-escuro. Partes da imagem podem vir de passagens diferentes, com até ~30 horas de diferença; a legenda informa o intervalo.
+- **Nuvens escondem fumaça**, e fumaça pode ser confundida com nuvem fina, neblina ou reflexo na água.
+- **A imagem não mede o ar que se respira.** Fumaça vista de cima pode estar em altitude e não chegar à superfície, e ar ruim perto do chão pode não aparecer. Para o ar respirado, use os sensores e a estação.
+- **Classificação por IA com categorias fechadas:** o Gemini 2.5 Flash recebe as duas imagens e responde só categorias (`densa`, `moderada`, `leve`, `nao_visivel`, `indeterminado`; nuvens `poucas`, `parciais`, `muitas`; confiança `alta`, `media`, `baixa`). Valores fora da lista viram `indeterminado`. A legenda é montada por frases fixas no código; a descrição livre só aparece se não tiver números, termos de saúde, recomendação ou causa, se tiver até 280 caracteres e se a confiança não for baixa. Há no máximo uma consulta por passagem nova. Não há validação da acurácia dessa classificação.
+- **Conferência com o CAMS:** a profundidade óptica de aerossóis (AOD) do CAMS (Open-Meteo, mesmo ponto da série de PM2,5) na hora da passagem sobre Manaus é comparada à categoria de Manaus. Fumaça densa ou moderada com AOD < 0,15, ou fumaça não visível sem muitas nuvens com AOD > 0,8, marca "discordância" e a categoria de Manaus passa a `indeterminado`. **Os limiares são heurísticos e ainda não foram calibrados**; o CAMS é um modelo regional de ~45 km.
+- **Sem atribuição de origem:** a imagem não identifica quem ou o que produziu a fumaça.
+- Imagens com mais de 36 horas são marcadas como desatualizadas.
+
+Atribuição exibida junto da imagem: "Contém dados Copernicus Sentinel modificados [ano], processados pelo Sentinel Hub (CDSE)."
+
 Não há integração operacional com SELVA, previsão própria, dados de vento, atribuição causal da fumaça ou previsão de queimadas. PM2,5 total não confirma origem em queimadas. Dados ausentes não são substituídos por valores sintéticos. Os arquivos reais de teste nunca alimentam a produção.
 
 ### Atualidade e faixas indicativas
@@ -154,7 +173,13 @@ npm run init:cloud
 
 O comando cria `pytu/evidence.json` e `pytu/chat-budget.json` somente se não existirem. Não sobrescreve dados ou contadores existentes, não copia caches locais e não publica leituras antigas. Depois, publique o projeto. A primeira consulta a `/api/evidence` buscará as fontes reais.
 
-Na produção existente esses documentos já estão configurados. A atualização ocorre no primeiro acesso após uma hora, com cache compartilhado e escritas condicionais por ETag. **Sem acesso, não há promessa de coleta horária contínua.** O cron diário complementa esse mecanismo. O chat possui orçamento compartilhado de 100 tentativas por dia UTC e seis por minuto. A rota de coleta exige `CRON_SECRET`.
+Na produção existente esses documentos já estão configurados. A atualização ocorre no primeiro acesso após uma hora, com cache compartilhado e escritas condicionais por ETag. **Sem acesso, não há promessa de coleta horária contínua.** O cron diário complementa esse mecanismo.
+
+**Foto do dia:** um segundo cron diário (`/api/foto-collect`, 17:30 UTC = 13:30 em Manaus, sujeito à tolerância do plano) busca a passagem do dia; a rota exige `CRON_SECRET`. Na leitura de `/api/foto-do-dia` também há tentativa no primeiro acesso depois de três horas desde a última verificação, só depois das 12h em Manaus, com reserva por ETag e no máximo ~55 s de espera (se passar disso, a resposta usa a última foto salva). Se a passagem mais recente já foi processada, nada é refeito. O documento fica em `pytu/foto-do-dia.json` e as imagens em `pytu/foto-do-dia/amazonas.jpg` e `manaus.jpg`: no Blob privado, ou, com `PYTU_STORAGE=supabase`, no bucket privado `pytu-media` do Supabase Storage (crie com `supabase/schema.sql`). As imagens são entregues por `/api/foto-imagem?recorte=amazonas|manaus`, com cache público curto.
+
+Rotas: `GET /api/evidence`, `GET /api/history`, `POST /api/chat`, `GET /api/foto-do-dia`, `GET /api/foto-imagem?recorte=amazonas|manaus`; protegidas por `CRON_SECRET`: `GET /api/collect` (08:00 UTC) e `GET /api/foto-collect` (17:30 UTC). O chat possui orçamento compartilhado de 100 tentativas por dia UTC e seis por minuto. A rota de coleta exige `CRON_SECRET`.
+
+Localmente, a Foto do dia usa `data/foto-do-dia/` (estado e imagens), verifica a cada hora com as mesmas regras e pode ser forçada com `POST /api/foto-collect` no próprio computador.
 
 O servidor local utiliza arquivos em `data/` e deve ter somente uma instância sobre esse diretório. Ele coleta enquanto está ligado. Hospedar apenas `dist/` não disponibiliza a conversa nem a coleta de dados.
 
@@ -172,6 +197,8 @@ locations.mjs          resolução de bairros
 history.mjs            registros, deduplicação, datas e CSV
 history-cloud.mjs      arquivo diário no Blob privado
 history-local.mjs      arquivo diário local em data/history/
+foto-do-dia.mjs        Foto do dia: Sentinel-3, validação, conferência CAMS e legenda
+media-store.mjs        imagens no Blob privado ou no Supabase Storage privado
 config/sensors.json    metadados públicos iniciais, sem leituras
 scripts/               preparação local e inicialização de novo Blob
 dist/                  interface, cartografia e Leaflet
@@ -186,7 +213,7 @@ tests/                 testes automatizados e respostas reais arquivadas
 npm test
 ```
 
-Os testes cobrem valores e horários reais, ausências, validade temporal, janela e duplicatas INPE, classes de concentração, rejeição de respostas Jev, controle de tentativas e ETag. Não comprovam acurácia ambiental, fidelidade de todas as respostas da IA nem benefício aos usuários. Estudos com especialistas e moradores ainda são necessários.
+Os testes cobrem valores e horários reais, ausências, validade temporal, janela e duplicatas INPE, classes de concentração, rejeição de respostas Jev, controle de tentativas e ETag, além da Foto do dia (categorias fechadas, descrição filtrada, conferência com o CAMS, legenda, EPSG:3857, passagem nova e rota de imagem). Não comprovam acurácia ambiental, fidelidade de todas as respostas da IA nem benefício aos usuários. Estudos com especialistas e moradores ainda são necessários.
 
 ## Referências e atribuições
 
@@ -196,6 +223,7 @@ Os testes cobrem valores e horários reais, ausências, validade temporal, janel
 - [GeoManaus — bairros](https://pmm.manaus.am.gov.br/arcgis/rest/services/TESTES/GeoManaus_Consulta/FeatureServer/0)
 - [OMS — incêndios e saúde](https://www.who.int/news-room/fact-sheets/detail/wildfires-and-health)
 - [TypeSafe](https://docs.typesafe.ai/introduction/quickstart)
+- [Copernicus Data Space Ecosystem](https://dataspace.copernicus.eu/) e [Sentinel Hub — exemplos Sentinel-3 OLCI](https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Process/Examples/S3OLCI.html). Contém dados Copernicus Sentinel modificados, processados pelo Sentinel Hub (CDSE).
 - [CETESB — referência histórica de 24 horas](https://datageo.ambiente.sp.gov.br/geoportal/catalog/search/resource/details.page?uuid=%7B6E506423-23E9-4944-928E-BB3D7079224A%7D)
 - Cartografia © colaboradores OpenStreetMap; biblioteca Leaflet 1.9.4, com licença própria.
 
