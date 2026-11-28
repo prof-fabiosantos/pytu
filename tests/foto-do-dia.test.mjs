@@ -129,6 +129,11 @@ test('coleta: Gemini falhando publica a imagem com legenda de indisponível',asy
  const view=await createFotoCollector({...m,request:api.request,env,now:after}).collect(true);
  assert.equal(view.available,true);assert.equal(view.classification,null);assert(view.caption.includes(GEMINI_UNAVAILABLE));assert.equal(agentSummary(view).classificacaoDisponivel,false);
 });
+test('coleta: falha ao gravar imagem não publica a passagem e informa armazenamento',async()=>{
+ const m=memory(),api=fakeApi();
+ const view=await createFotoCollector({...m,writeImage:async()=>{throw Error('bucket ausente');},request:api.request,env,now:after}).collect(true);
+ assert.equal(view.available,false);assert.match(view.error,/armazenamento/);assert.equal(m.doc.value.pass,undefined);
+});
 test('coleta: lease ocupado por outra instância não consulta o CDSE',async()=>{
  const m=memory({lastCheck:0}),api=fakeApi();
  const c=createFotoCollector({...m,read:async()=>({value:{lastCheck:0},etag:'antigo'}),request:api.request,env,now:after});

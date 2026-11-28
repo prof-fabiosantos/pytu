@@ -137,7 +137,7 @@ export function agentSummary(view){
 }
 
 // --- Coleta ---
-const ERRORS={catalog:'Não foi possível consultar as passagens do Sentinel-3 nesta verificação.',empty:'Nenhuma passagem do Sentinel-3 encontrada nas últimas 30 horas.',process:'Não foi possível gerar as imagens do Sentinel-3 nesta verificação.',auth:'Credenciais Copernicus recusadas pelo serviço.'};
+const ERRORS={catalog:'Não foi possível consultar as passagens do Sentinel-3 nesta verificação.',empty:'Nenhuma passagem do Sentinel-3 encontrada nas últimas 30 horas.',process:'Não foi possível gerar as imagens do Sentinel-3 nesta verificação.',auth:'Credenciais Copernicus recusadas pelo serviço.',storage:'Não foi possível gravar as imagens no armazenamento nesta verificação.'};
 export function createFotoCollector({read,write,readImage,writeImage,request=fetch,now=Date.now,env=process.env}){
  let token=null,pending=null;
  const configured=()=>!!(env.CDSE_CLIENT_ID&&env.CDSE_CLIENT_SECRET);
@@ -180,7 +180,7 @@ export function createFotoCollector({read,write,readImage,writeImage,request=fet
     const [classification,aodRaw]=await Promise.all([classify(amazonas.bytes,manaus.bytes,{request,env}).catch(()=>{console.error('PYTU: Gemini indisponível para a foto do dia');return null;}),passes.manaus?request(AOD_URL,{signal:AbortSignal.timeout(20000)}).then(r=>r.ok?r.json():null).catch(()=>null):null]);
     const aod=passes.manaus?aodAt(aodRaw,passes.manaus):null;
     const checked=crossCheck(classification,aod?.value);
-    await writeImage(IMAGE_PATH('amazonas'),amazonas.bytes);await writeImage(IMAGE_PATH('manaus'),manaus.bytes);
+    try{await writeImage(IMAGE_PATH('amazonas'),amazonas.bytes);await writeImage(IMAGE_PATH('manaus'),manaus.bytes);}catch{throw Object.assign(Error('storage'),{code:'storage'});}
     updated={...updated,pass:passes,version:Date.parse(passes.end).toString(36),images:{amazonas:{width:amazonas.width,height:amazonas.height,bytes:amazonas.bytes.length},manaus:{width:manaus.width,height:manaus.height,bytes:manaus.bytes.length}},classification:checked.classification,conferencia:checked.conferencia,aod,caption:buildCaption({pass:passes,...checked}),collectedAt:new Date(now()).toISOString(),error:null};
    }
   }catch(e){updated.error=ERRORS[e.code]??ERRORS.process;console.error('PYTU: foto do dia',e.code??e.name);}
