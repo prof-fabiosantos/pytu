@@ -9,7 +9,7 @@ export const GEMINI_URL='https://generativelanguage.googleapis.com/v1beta/models
 export const AOD_URL='https://air-quality-api.open-meteo.com/v1/air-quality?latitude=-3.0509033&longitude=-60.0961954&hourly=aerosol_optical_depth&domains=cams_global&timezone=UTC&timeformat=unixtime&past_days=2&forecast_days=1';
 export const RECORTES={
  amazonas:{label:'Amazonas',bbox:[-74.5,-10.5,-55.4,2.9],width:1450}, // estado com ~0,6° de margem; ≤1500 m/px (limite do S3 OLCI)
- manaus:{label:'Manaus',bbox:[-61.2,-4.2,-59.0,-2.2],width:1000}
+ manaus:{label:'Manaus',bbox:[-61.5,-4.0,-58.5,-1.4],width:1000} // município inteiro com margem; ~330 m/px
 };
 export const IMAGE_PATH=recorte=>'pytu/foto-do-dia/'+recorte+'.jpg';
 export const DOC_PATH='pytu/foto-do-dia.json';

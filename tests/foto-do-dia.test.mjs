@@ -172,3 +172,8 @@ test('contorno do IBGE: arquivo pequeno, válido e dentro do recorte do Amazonas
  const j=JSON.parse(raw);assert.match(j.properties.fonte,/IBGE/);const g=j.features[0].geometry;assert.equal(g.type,'Polygon');
  const b=RECORTES.amazonas.bbox;for(const [lon,lat] of g.coordinates.flat())assert(lon>b[0]&&lon<b[2]&&lat>b[1]&&lat<b[3]);
 });
+test('contorno do município de Manaus (IBGE): arquivo pequeno e inteiro dentro do recorte de Manaus',async()=>{
+ const j=JSON.parse(await readFile(new URL('../dist/manaus-contorno.json',import.meta.url),'utf8'));assert.match(j.properties.fonte,/IBGE/);assert.equal(j.features[0].properties.codarea,'1302603');
+ const b=RECORTES.manaus.bbox;for(const [lon,lat] of j.features[0].geometry.coordinates.flat())assert(lon>b[0]&&lon<b[2]&&lat>b[1]&&lat<b[3]);
+ const mb=mercatorBox(b,RECORTES.manaus.width);assert((mb.bbox[2]-mb.bbox[0])/mb.width<=1500);
+});
