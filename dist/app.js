@@ -123,7 +123,7 @@ function fotoRender(){
  $('fotoPanel').setAttribute('aria-labelledby','fotoTab-'+fotoRecorte);
  $('fotoImg').src=img.url;$('fotoImg').alt=img.alt;$('fotoImg').width=img.width;$('fotoImg').height=img.height;fotoContour(img);
  $('fotoCaption').replaceChildren(...foto.caption.map(t=>{const p=document.createElement('p');p.textContent=t;return p;}));
- $('fotoAttribution').textContent=foto.attribution+' Copernicus Sentinel-3 OLCI, ~300 m por pixel. Faixas em cinza uniforme: sem passagem do satélite no período. Contorno do Amazonas: IBGE (ilustrativo).';
+ $('fotoAttribution').textContent=foto.attribution+' Copernicus Sentinel-3 OLCI, ~300 m por pixel. Faixas em cinza uniforme: sem passagem do satélite no período. Contornos do Amazonas (amarelo) e do município de Manaus (branco): IBGE, ilustrativos.';
  $('fotoDownload').href=img.url;$('fotoDownload').setAttribute('download','pytu-foto-do-dia-'+fotoRecorte+'.jpg');
  $('fotoMeta').textContent=' JPEG · '+Math.round(img.bytes/1024)+' KB'+(foto.classification?' · Classificação: Gemini 2.5 Flash, categorias fechadas conferidas pelo servidor':'');
  $('fotoStale').hidden=!foto.stale;$('fotoStale').textContent=foto.stale?'Imagem desatualizada: a passagem mais recente tem mais de 36 horas ('+foto.ageHours+' h). Confira os horários na legenda.':'';
@@ -140,19 +140,20 @@ document.querySelectorAll('.foto-tabs [role=tab]').forEach(b=>{
 $('fotoImg').addEventListener('error',()=>{fotoHide();});
 fotoLoad();setInterval(()=>{if(!document.hidden)fotoLoad();},1800000);
 
-// Contorno do estado (IBGE) e ponto de Manaus desenhados por cima da imagem; o arquivo da imagem não é alterado.
-let fotoShape=null;const SVGNS='http://www.w3.org/2000/svg';
+// Contornos do estado e do município de Manaus (IBGE) e ponto de Manaus desenhados por cima da imagem;
+// o arquivo da imagem não é alterado.
+const FOTO_SHAPES=[{url:'/amazonas-contorno.json',cls:'estado'},{url:'/manaus-contorno.json',cls:'municipio'}];let fotoShapes=null;const SVGNS='http://www.w3.org/2000/svg';
 const merc=([lon,lat])=>[lon*20037508.34/180,Math.log(Math.tan(Math.PI/4+lat*Math.PI/360))*6378137];
 async function fotoContour(img){
  let svg=document.getElementById('fotoContour');if(!svg){svg=document.createElementNS(SVGNS,'svg');svg.id='fotoContour';svg.setAttribute('aria-hidden','true');svg.setAttribute('preserveAspectRatio','none');$('fotoImg').after(svg);}
  svg.replaceChildren();document.getElementById('fotoManausLabel')?.remove();
- try{fotoShape??=await fetch('/amazonas-contorno.json').then(r=>{if(!r.ok)throw Error();return r.json();});}catch{fotoShape=null;}
+ fotoShapes??=await Promise.all(FOTO_SHAPES.map(s=>fetch(s.url).then(r=>r.ok?r.json():null).catch(()=>null).then(data=>({...s,data}))));
  const [[s,w],[n,e]]=img.bounds,[x0,y0]=merc([w,s]),[x1,y1]=merc([e,n]),W=x1-x0,H=y1-y0;
  svg.setAttribute('viewBox',x0+' '+(-y1)+' '+W+' '+H);
  const pt=c=>{const [x,y]=merc(c);return x+','+(-y);};
- if(fotoShape)for(const f of fotoShape.features??[]){const polys=f.geometry?.type==='MultiPolygon'?f.geometry.coordinates:f.geometry?.type==='Polygon'?[f.geometry.coordinates]:[];
+ for(const shape of fotoShapes)for(const f of shape.data?.features??[]){const polys=f.geometry?.type==='MultiPolygon'?f.geometry.coordinates:f.geometry?.type==='Polygon'?[f.geometry.coordinates]:[];
   const d=polys.flatMap(p=>p.map(r=>'M'+r.map(pt).join('L')+'Z')).join('');
-  for(const [cls] of [['halo'],['line']]){const path=document.createElementNS(SVGNS,'path');path.setAttribute('d',d);path.setAttribute('class','foto-contour-'+cls);path.setAttribute('vector-effect','non-scaling-stroke');svg.append(path);}}
+  for(const [cls] of [['halo'],['line']]){const path=document.createElementNS(SVGNS,'path');path.setAttribute('d',d);path.setAttribute('class','foto-contour-'+cls+' foto-'+shape.cls);path.setAttribute('vector-effect','non-scaling-stroke');svg.append(path);}}
  const [mx,my]=merc([-60.025,-3.1019]);if(mx<x0||mx>x1||my<y0||my>y1)return;
  const dot=document.createElementNS(SVGNS,'circle');dot.setAttribute('cx',mx);dot.setAttribute('cy',-my);dot.setAttribute('r',W/170);dot.setAttribute('class','foto-manaus');svg.append(dot);
  const label=document.createElement('span');label.id='fotoManausLabel';label.className='foto-manaus-label';label.setAttribute('aria-hidden','true');label.textContent='Manaus';label.style.left=((mx-x0)/W*100)+'%';label.style.top=((y1-my)/H*100)+'%';svg.after(label);
