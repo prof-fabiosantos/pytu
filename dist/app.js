@@ -94,3 +94,48 @@ function separateStationMarkers(){
   }
  }
 }
+
+// Foto do dia (Sentinel-3): camada opcional abaixo dos marcadores e cartão. Texto do servidor sempre via textContent.
+let foto=null,fotoRecorte='amazonas',fotoOverlay=null,fotoControl=null,fotoOn=false,fotoOpacity=.75;
+function fotoHide(){$('foto').hidden=true;if(fotoOverlay&&map)map.removeLayer(fotoOverlay);fotoOverlay=null;if(fotoControl&&map)map.removeControl(fotoControl);fotoControl=null;}
+function fotoLayer(){
+ if(!map||!foto)return;if(fotoOverlay)map.removeLayer(fotoOverlay);fotoOverlay=null;
+ if(!fotoOn)return;const img=foto.images[fotoRecorte];
+ if(!map.getPane('foto')){map.createPane('foto');map.getPane('foto').style.zIndex=350;map.getPane('foto').style.pointerEvents='none';}
+ fotoOverlay=L.imageOverlay(img.url,img.bounds,{opacity:fotoOpacity,pane:'foto',alt:img.alt,interactive:false}).addTo(map);
+}
+function fotoMapControl(){
+ if(!map||fotoControl)return;
+ fotoControl=L.control({position:'topright'});
+ fotoControl.onAdd=()=>{
+  const box=L.DomUtil.create('div','foto-control leaflet-bar');L.DomEvent.disableClickPropagation(box);L.DomEvent.disableScrollPropagation(box);
+  const label=document.createElement('label');const check=document.createElement('input');check.type='checkbox';check.id='fotoToggle';check.checked=fotoOn;label.append(check,' Foto do dia (Sentinel-3)');
+  const range=document.createElement('input');range.type='range';range.min='0.2';range.max='1';range.step='0.05';range.value=String(fotoOpacity);range.setAttribute('aria-label','Opacidade da Foto do dia');range.disabled=!fotoOn;
+  check.addEventListener('change',()=>{fotoOn=check.checked;range.disabled=!fotoOn;fotoLayer();});
+  range.addEventListener('input',()=>{fotoOpacity=Number(range.value);fotoOverlay?.setOpacity(fotoOpacity);});
+  box.append(label,range);return box;
+ };
+ fotoControl.addTo(map);
+}
+function fotoRender(){
+ const img=foto.images[fotoRecorte];
+ document.querySelectorAll('.foto-tabs [role=tab]').forEach(b=>{const on=b.dataset.recorte===fotoRecorte;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;});
+ $('fotoPanel').setAttribute('aria-labelledby','fotoTab-'+fotoRecorte);
+ $('fotoImg').src=img.url;$('fotoImg').alt=img.alt;$('fotoImg').width=img.width;$('fotoImg').height=img.height;
+ $('fotoCaption').replaceChildren(...foto.caption.map(t=>{const p=document.createElement('p');p.textContent=t;return p;}));
+ $('fotoAttribution').textContent=foto.attribution+' Copernicus Sentinel-3 OLCI, ~300 m por pixel. Áreas cinza-escuro: sem passagem no período.';
+ $('fotoDownload').href=img.url;$('fotoDownload').setAttribute('download','pytu-foto-do-dia-'+fotoRecorte+'.jpg');
+ $('fotoMeta').textContent=' JPEG · '+Math.round(img.bytes/1024)+' KB'+(foto.classification?' · Classificação: Gemini 2.5 Flash, categorias fechadas conferidas pelo servidor':'');
+ $('fotoStale').hidden=!foto.stale;$('fotoStale').textContent=foto.stale?'Imagem desatualizada: a passagem mais recente tem mais de 36 horas ('+foto.ageHours+' h). Confira os horários na legenda.':'';
+ fotoLayer();
+}
+async function fotoLoad(){
+ try{const r=await fetch('/api/foto-do-dia');if(!r.ok)throw Error();const data=await r.json();if(!data.available||!data.images?.amazonas||!data.images?.manaus||!Array.isArray(data.caption))throw Error();foto=data;$('foto').hidden=false;fotoMapControl();fotoRender();}
+ catch{foto=null;fotoHide();}
+}
+document.querySelectorAll('.foto-tabs [role=tab]').forEach(b=>{
+ b.addEventListener('click',()=>{fotoRecorte=b.dataset.recorte;if(foto)fotoRender();});
+ b.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();const other=document.querySelector('.foto-tabs [role=tab]:not([aria-selected=true])');other.click();other.focus();});
+});
+$('fotoImg').addEventListener('error',()=>{fotoHide();});
+fotoLoad();setInterval(()=>{if(!document.hidden)fotoLoad();},1800000);
