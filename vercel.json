@@ -5,5 +5,5 @@
   "outputDirectory": "dist",
   "functions": {"api/index.mjs": {"maxDuration": 180, "includeFiles": "dist/neighborhoods.json"}},
   "rewrites": [{"source": "/api/:route", "destination": "/api/index?route=:route"}],
-  "crons": [{"path": "/api/collect", "schedule": "0 8 * * *"}]
+  "crons": [{"path": "/api/collect", "schedule": "0 8 * * *"}, {"path": "/api/foto-collect", "schedule": "30 17 * * *"}]
 }

@@ -44,3 +44,16 @@ export async function reserveChat(){
   try{await writeDocument('pytu/chat-budget.json',{day,count:count+1,recent:[...recent,now]},doc.etag);return true;}catch(e){if(!(e instanceof DocumentConflict))throw e;}
  }return false;
 }
+import {createFotoCollector,DOC_PATH,fotoView} from './foto-do-dia.mjs';
+import {readImage,writeImage} from './media-store.mjs';
+const fotoReads=createReadCache();
+const foto=createFotoCollector({read:()=>readDocument(DOC_PATH),write:(value,etag)=>writeDocument(DOC_PATH,value,etag),readImage,writeImage});
+const ON_ACCESS_BUDGET=55000;
+// No acesso: tenta atualizar (com lease), mas responde com o estado salvo se passar do orçamento de tempo.
+export function cloudFoto({force=false}={}){
+ if(force){fotoReads.clear('foto');fotoReads.clear('view');return foto.collect(true);}
+ return fotoReads.read('foto',()=>Promise.race([foto.collect(),new Promise(r=>setTimeout(r,ON_ACCESS_BUDGET)).then(()=>foto.view())]));
+}
+// Leitura sem coleta, para o chat.
+export async function cloudFotoView(){try{return await fotoReads.read('view',()=>foto.view());}catch{return fotoView(null,Date.now(),foto.configured());}}
+export {readImage};
