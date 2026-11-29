@@ -45,13 +45,18 @@ test('legenda: horários em America/Manaus, frases fixas, discordância e aviso 
  assert.deepEqual(manausTime('2026-11-27T14:05:00Z'),{date:'27/11',time:'10h05'});
  assert.deepEqual(manausTime('2026-11-28T02:30:00Z'),{date:'27/11',time:'22h30'}); // vira o dia em UTC, não em Manaus
  const pass={start:'2026-11-26T13:40:00Z',end:'2026-11-27T14:05:00Z'};
- assert.equal(timeSentence(pass),'Composição de passagens do Sentinel-3 entre 26/11 às 09h40 e 27/11 às 10h05 (horário de Manaus).');
+ assert.equal(timeSentence(pass),'Imagem do Sentinel-3 entre 26/11 às 09h40 e 27/11 às 10h05 (horário de Manaus).');
+ assert.equal(timeSentence({start:'2026-11-28T13:32:00Z',end:'2026-11-28T14:37:00Z'}),'Imagem do Sentinel-3 de 28/11, entre 09h32 e 10h37 (horário de Manaus).');
  const checked=crossCheck(validateClassification({...valid,fumaca_manaus:'densa'}),0.05);
  const lines=buildCaption({pass,...checked});
- assert(lines.includes(DISAGREEMENT));assert.equal(lines.at(-1),NOTICE);assert(!lines.includes(valid.descricao));
- const ok=buildCaption({pass,classification:validateClassification(valid),conferencia:'coerente'});assert(ok.includes(valid.descricao));assert(!ok.includes(DISAGREEMENT));assert.equal(ok.at(-1),NOTICE);
- const none=buildCaption({pass,classification:null,conferencia:'sem_classificacao'});assert.deepEqual(none.slice(1),[GAP_NOTE,GEMINI_UNAVAILABLE,NOTICE]);
- assert.equal(ok[1],GAP_NOTE);
+ assert(lines.includes(DISAGREEMENT));assert.equal(lines.at(-1),NOTICE);assert.equal(lines[1],'Amazonas: fumaça moderada. Manaus: sem conclusão sobre fumaça. Nuvens em parte da imagem podem esconder fumaça.');
+ const ok=buildCaption({pass,classification:validateClassification(valid),conferencia:'coerente'});
+ assert.deepEqual(ok.slice(1),['Amazonas: fumaça moderada. Manaus: fumaça leve. Nuvens em parte da imagem podem esconder fumaça.',NOTICE]);
+ assert(!ok.some(l=>l.includes(valid.descricao)||l===GAP_NOTE),'sem descrição livre nem nota da faixa cinza na legenda');
+ const cloudy=buildCaption({pass,classification:{fumaca_regional:'nao_visivel',fumaca_manaus:'nao_visivel',nuvens:'muitas',confianca:'alta'},conferencia:'nao_aplicavel'});
+ assert.deepEqual(cloudy.slice(1),['Nenhuma fumaça visível no Amazonas nem sobre Manaus. Muitas nuvens cobrem a região e podem esconder fumaça.',NOTICE]);
+ const none=buildCaption({pass,classification:null,conferencia:'sem_classificacao'});assert.deepEqual(none.slice(1),[GEMINI_UNAVAILABLE,NOTICE]);
+ assert(ok.length<=4&&lines.length<=4);
  assert.equal(ATTRIBUTION(2026),'Contém dados Copernicus Sentinel modificados [2026], processados pelo Sentinel Hub (CDSE).');
 });
 test('EPSG:3857: conversão do bbox e corpo do Process API',()=>{
