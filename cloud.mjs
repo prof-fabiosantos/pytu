@@ -34,7 +34,7 @@ async function collectEvidence(){
   }else doc=await readDocument('pytu/evidence.json');
  }
  const {store,pa,jev}=hydrate(doc.value);const evidence=jev.decorate(store.view(),pa.view());
- return {...evidence,monitorar:await cloudMonitorAr(),history:{lastAttempt:doc.value.historyAttempt??null,error:doc.value.historyError??null},nextCollection:new Date(doc.value.lastAttempt+HOUR).toISOString(),collectionMode:'on_access',collectionNote:'Na Vercel: atualização no primeiro acesso após uma hora, com cache compartilhado. Sem acesso, os horários não avançam. Há também uma verificação automática diária.',agent:{configured:!!process.env.GEMINI_API_KEY,status:process.env.GEMINI_API_KEY?'configured':'unconfigured',model:'gemini-2.5-flash'}};
+ return {...evidence,monitorar:await cloudMonitorAr(),history:{lastAttempt:doc.value.historyAttempt??null,error:doc.value.historyError??null},nextCollection:new Date(doc.value.lastAttempt+HOUR).toISOString(),collectionMode:'on_access',collectionNote:'Na Vercel: atualização no primeiro acesso após uma hora, com cache compartilhado. Sem acesso, os horários não avançam. Há também uma verificação automática diária.',agent:{configured:!!process.env[CHAT_KEY_ENV],status:process.env[CHAT_KEY_ENV]?'configured':'unconfigured',model:CHAT_LABEL}};
 }
 export async function reserveChat(){
  for(let i=0;i<3;i++){
@@ -46,6 +46,7 @@ export async function reserveChat(){
 }
 import {createFotoCollector,DOC_PATH,fotoView} from './foto-do-dia.mjs';
 import {readImage,writeImage} from './media-store.mjs';
+import {CHAT_LABEL,CHAT_KEY_ENV} from './chat-llm.mjs';
 const fotoReads=createReadCache();
 const foto=createFotoCollector({read:()=>readDocument(DOC_PATH),write:(value,etag)=>writeDocument(DOC_PATH,value,etag),readImage,writeImage});
 const ON_ACCESS_BUDGET=55000;

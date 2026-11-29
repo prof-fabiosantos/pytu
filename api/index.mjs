@@ -4,6 +4,7 @@ import {cloudEvidence,reserveChat,cloudFoto,cloudFotoView,readImage} from '../cl
 import {agentSummary,parseRecorte,IMAGE_PATH} from '../foto-do-dia.mjs';
 import {resolveLocation} from '../locations.mjs';
 import {instructions} from '../agent-instructions.mjs';
+import {CHAT_MODEL,CHAT_KEY_ENV,CHAT_HISTORY,CHAT_HISTORY_CHARS,CHAT_BUSY,chatFacts,chatBody,chatRequest,parseChat} from '../chat-llm.mjs';
 function json(res,status,value,shared=false){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...(shared?{'Vercel-CDN-Cache-Control':'public, s-maxage=300'}:{}),'X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(value));}
 export default async function handler(req,res){
  try{
@@ -36,7 +37,7 @@ export default async function handler(req,res){
   if(route!=='chat')return json(res,404,{error:'Rota não encontrada'});
   if(req.method!=='POST')return json(res,405,{error:'Método não permitido'});
   if(req.headers.origin&&req.headers.origin!=='https://'+req.headers.host)return json(res,403,{error:'Origem não permitida'});
-  if(!process.env.GEMINI_API_KEY)return json(res,503,{error:'IA indisponível'});
+  if(!process.env[CHAT_KEY_ENV])return json(res,503,{error:'IA indisponível'});
   let data=req.body;if(!data){let raw='';for await(const chunk of req){raw+=chunk;if(Buffer.byteLength(raw)>24000)return json(res,413,{error:'Mensagem muito longa'});}try{data=JSON.parse(raw);}catch{return json(res,400,{error:'Mensagem inválida'});}}
   if(typeof data==='string'){try{data=JSON.parse(data);}catch{return json(res,400,{error:'Mensagem inválida'});}}
   if(!data||Buffer.byteLength(JSON.stringify(data))>24000)return json(res,413,{error:'Mensagem muito longa'});
@@ -44,11 +45,11 @@ export default async function handler(req,res){
   if(!selectedLocation||typeof data.question!=='string'||!data.question.trim()||data.question.length>1500)return json(res,400,{error:'Selecione um bairro e escreva uma pergunta de até 1.500 caracteres.'});
   if(!await reserveChat())return json(res,429,{error:'Limite de uso do piloto atingido (6 perguntas por minuto e 100 por dia, compartilhadas). Tente mais tarde.'});
   const [evidence,fotoDoDia]=await Promise.all([cloudEvidence(),cloudFotoView()]);const municipalities={};if(evidence.fire&&!evidence.fire.stale)for(const f of evidence.fire.points)municipalities[f.municipality]=(municipalities[f.municipality]??0)+1;
-  const facts={...evidence,fire:evidence.fire?{...evidence.fire,points:undefined,count:evidence.fire.stale?null:evidence.fire.points.length,geographicScope:'ESTADO DO AMAZONAS, cobertura parcial, detecções não incêndios únicos',municipalities:Object.entries(municipalities).sort((a,b)=>b[1]-a[1]).slice(0,8)}:null,fotoDoDia:agentSummary(fotoDoDia),selectedLocation};
-  const history=Array.isArray(data.history)?data.history.slice(-6).filter(m=>['user','assistant'].includes(m.role)&&typeof m.content==='string').map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content.slice(0,2500)}]})):[];
-  const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':process.env.GEMINI_API_KEY},body:JSON.stringify({systemInstruction:{parts:[{text:instructions+'\nEVIDENCIAS: '+JSON.stringify(facts)}]},contents:[...history,{role:'user',parts:[{text:data.question}]}],generationConfig:{temperature:.2,maxOutputTokens:1800,thinkingConfig:{thinkingBudget:0}}}),signal:AbortSignal.timeout(55000)});
-  if(!response.ok)return json(res,502,{error:'Gemini indisponível. Tente novamente mais tarde.'});const result=await response.json();const candidate=result.candidates?.[0];const answer=candidate?.content?.parts?.filter(p=>typeof p.text==='string'&&!p.thought).map(p=>p.text).join('\n');
-  if(!answer||candidate.finishReason!=='STOP')return json(res,502,{error:'A IA não retornou uma resposta completa.'});
-  return json(res,200,{answer,model:'gemini-2.5-flash',evidenceTime:evidence.generatedAt,sources:evidence.sources});
+  const facts=chatFacts({...evidence,fire:evidence.fire?{...evidence.fire,points:undefined,count:evidence.fire.stale?null:evidence.fire.points.length,geographicScope:'ESTADO DO AMAZONAS, cobertura parcial, detecções não incêndios únicos',municipalities:Object.entries(municipalities).sort((a,b)=>b[1]-a[1]).slice(0,8)}:null,fotoDoDia:agentSummary(fotoDoDia),selectedLocation});
+  const history=Array.isArray(data.history)?data.history.slice(-CHAT_HISTORY).filter(m=>['user','assistant'].includes(m.role)&&typeof m.content==='string').map(m=>({role:m.role,content:m.content.slice(0,CHAT_HISTORY_CHARS)})):[];
+  const response=await chatRequest(process.env[CHAT_KEY_ENV],chatBody(instructions+'\nEVIDENCIAS: '+JSON.stringify(facts),history,data.question));
+  if([413,429].includes(response.status))return json(res,429,{error:CHAT_BUSY});if(!response.ok){console.error('PYTU: chat, provedor HTTP',response.status);return json(res,502,{error:'IA indisponível. Tente novamente mais tarde.'});}const answer=parseChat(await response.json());
+  if(!answer)return json(res,502,{error:'A IA não retornou uma resposta completa.'});
+  return json(res,200,{answer,model:CHAT_MODEL,evidenceTime:evidence.generatedAt,sources:evidence.sources});
  }catch(e){console.error('PYTU:',e.name);return json(res,503,{error:'Serviço temporariamente indisponível. Tente novamente em instantes.'});}
 }
