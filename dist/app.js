@@ -109,7 +109,7 @@ function fotoMapControl(){
  fotoControl=L.control({position:'topright'});
  fotoControl.onAdd=()=>{
   const box=L.DomUtil.create('div','foto-control leaflet-bar');L.DomEvent.disableClickPropagation(box);L.DomEvent.disableScrollPropagation(box);
-  const label=document.createElement('label');const check=document.createElement('input');check.type='checkbox';check.id='fotoToggle';check.checked=fotoOn;label.append(check,' Exibir Foto do dia (Satélite Sentinel-3)');
+  const label=document.createElement('label');const check=document.createElement('input');check.type='checkbox';check.id='fotoToggle';check.checked=fotoOn;label.append(check,' Mostrar Foto do Satélite Sentinel-3');
   const range=document.createElement('input');range.type='range';range.min='0.2';range.max='1';range.step='0.05';range.value=String(fotoOpacity);range.setAttribute('aria-label','Opacidade da Foto do dia');range.disabled=!fotoOn;
   check.addEventListener('change',()=>{fotoOn=check.checked;range.disabled=!fotoOn;fotoLayer();});
   range.addEventListener('input',()=>{fotoOpacity=Number(range.value);fotoOverlay?.setOpacity(fotoOpacity);});
