@@ -34,7 +34,6 @@ export const ENUMS={
 export const ATTRIBUTION=year=>`Contém dados Copernicus Sentinel modificados [${year}], processados pelo Sentinel Hub (CDSE).`;
 export const NOTICE='A imagem mostra a fumaça vista de cima, não o ar que se respira. Para isso, veja os sensores no mapa.';
 export const GAP_NOTE='Faixas em cinza uniforme não tiveram passagem do satélite no período; não indicam fumaça nem nuvem.';
-export const GEMINI_UNAVAILABLE='Descrição automática indisponível nesta atualização.';
 const FORBIDDEN=['saude','perig','evit','recomend','risco','toxic','culpa','responsav','garimp','fazend','agro','pecuar','queimad','incendi','desmat','origem','causad','provocad','criminos','ilegal','respir','alerta'];
 
 // --- Geometria ---
@@ -112,26 +111,13 @@ export function manausTime(iso){
  const d=new Date(Date.parse(iso)-4*HOUR),p=n=>String(n).padStart(2,'0');
  return {date:p(d.getUTCDate())+'/'+p(d.getUTCMonth()+1),time:p(d.getUTCHours())+'h'+p(d.getUTCMinutes())};
 }
-// Legenda curta: horário, uma linha com o resultado (fumaça + nuvens) e o aviso. A faixa cinza é explicada na atribuição.
-const SMOKE_LABEL={densa:'fumaça densa',moderada:'fumaça moderada',leve:'fumaça leve',nao_visivel:'sem fumaça visível',indeterminado:'sem conclusão sobre fumaça'};
-const SMOKE_BOTH={densa:'Fumaça densa visível no Amazonas, inclusive sobre Manaus.',moderada:'Fumaça moderada visível no Amazonas, inclusive sobre Manaus.',leve:'Fumaça leve visível no Amazonas, inclusive sobre Manaus.',nao_visivel:'Nenhuma fumaça visível no Amazonas nem sobre Manaus.',indeterminado:'Não foi possível identificar fumaça com segurança no Amazonas nem sobre Manaus.'};
-const CLOUDS={poucas:'Poucas nuvens.',parciais:'Nuvens em parte da imagem podem esconder fumaça.',muitas:'Muitas nuvens cobrem a região e podem esconder fumaça.'};
-export const DISAGREEMENT='Sobre Manaus, a imagem não combinou com o modelo CAMS; por isso fica sem conclusão.';
-export function smokeSentence(c){return c.fumaca_regional===c.fumaca_manaus?SMOKE_BOTH[c.fumaca_regional]:`Amazonas: ${SMOKE_LABEL[c.fumaca_regional]}. Manaus: ${SMOKE_LABEL[c.fumaca_manaus]}.`;}
+// Legenda: só o horário da passagem e o aviso. As categorias da IA seguem para o agente e a conferência CAMS, mas não viram texto na legenda. A faixa cinza é explicada na atribuição.
 export function timeSentence(pass){
  const a=manausTime(pass.start),b=manausTime(pass.end);
  if(pass.start===pass.end)return `Imagem do Sentinel-3 de ${a.date} às ${a.time} (horário de Manaus).`;
  return a.date===b.date?`Imagem do Sentinel-3 de ${a.date}, entre ${a.time} e ${b.time} (horário de Manaus).`:`Imagem do Sentinel-3 entre ${a.date} às ${a.time} e ${b.date} às ${b.time} (horário de Manaus).`;
 }
-export function buildCaption({pass,classification,conferencia}){
- const lines=[timeSentence(pass)];
- if(!classification)lines.push(GEMINI_UNAVAILABLE);
- else{
-  lines.push(smokeSentence(classification)+' '+CLOUDS[classification.nuvens]);
-  if(conferencia==='discordancia')lines.push(DISAGREEMENT);
- }
- lines.push(NOTICE);return lines;
-}
+export function buildCaption({pass}){return [timeSentence(pass),NOTICE];}
 export function altText(recorte,pass){const a=manausTime(pass.end);return `Imagem de satélite Sentinel-3 em cor verdadeira de ${RECORTES[recorte].label}, vista de cima, composta com a passagem mais recente em ${a.date} às ${a.time} (horário de Manaus). Faixas em cinza uniforme não tiveram passagem do satélite no período.`;}
 
 // --- Visão pública ---
