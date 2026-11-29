@@ -52,7 +52,8 @@ Abra `.env` em um editor e preencha os valores depois de `=`. Não coloque chave
 
 | Variável | Configuração local | Finalidade |
 | --- | --- | --- |
-| `GEMINI_API_KEY` | Necessária para o agente | Conversa com Gemini 2.5 Flash |
+| `GROQ_API_KEY` | Necessária para o agente | Conversa com Qwen3.8 27B pela Groq (`chat-llm.mjs`) |
+| `GEMINI_API_KEY` | Necessária para a Foto do dia | Classificação das imagens com Gemini 2.5 Flash |
 | `PURPLEAIR_API_KEY` | Necessária para sensores | Chave de leitura da API PurpleAir |
 | `TYPESAFE_API_KEY` | Necessária para as faixas indicativas | Classificação Jev / TypeSafe, conferida por regras numéricas |
 | `PORT` | `8766` no exemplo | Porta HTTP local |
@@ -206,7 +207,7 @@ dist/                  interface, cartografia e Leaflet
 tests/                 testes automatizados e respostas reais arquivadas
 ```
 
-`.env*` (exceto o exemplo vazio), caches, dependências instaladas e metadados locais dos provedores ficam fora do Git. Conversas não são gravadas pelo servidor; conteúdo enviado ao Gemini está sujeito às políticas do provedor. A interface inclui Vercel Web Analytics, cuja ativação depende do painel da hospedagem.
+`.env*` (exceto o exemplo vazio), caches, dependências instaladas e metadados locais dos provedores ficam fora do Git. Conversas não são gravadas pelo servidor; conteúdo enviado à Groq (chat) e ao Gemini (imagens da Foto do dia) está sujeito às políticas de cada provedor. A interface inclui Vercel Web Analytics, cuja ativação depende do painel da hospedagem.
 
 ## Verificação
 
