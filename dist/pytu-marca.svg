@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="PYTU">
+<rect width="100" height="100" rx="27" fill="#134a3d"/>
+<path d="M42.5 29.5C35 29.5 20.5 44 17 61.5 14.6 73.5 19.5 80 27.5 80 36 80 42.5 75 42.5 67.5Z" fill="#b5d993"/>
+<path d="M57.5 29.5C65 29.5 79.5 44 83 61.5 85.4 73.5 80.5 80 72.5 80 64 80 57.5 75 57.5 67.5Z" fill="#7fd9c6"/>
+<path d="M26.5 54.8 39.5 56.2M73.5 54.8 60.5 56.2" stroke="#134a3d" stroke-width="3.8" stroke-linecap="round"/>
+<path d="M50 17v25M50 42 32 63M50 42 68 63" stroke="#e4efd6" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>
