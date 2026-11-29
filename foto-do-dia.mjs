@@ -32,7 +32,7 @@ export const ENUMS={
  confianca:['alta','media','baixa']
 };
 export const ATTRIBUTION=year=>`Contém dados Copernicus Sentinel modificados [${year}], processados pelo Sentinel Hub (CDSE).`;
-export const NOTICE='A imagem mostra a fumaça vista de cima, no momento em que o satélite passou; ela não mede o ar que se respira. Para isso, veja os sensores e a estação no mapa.';
+export const NOTICE='A imagem mostra a fumaça vista de cima, não o ar que se respira. Para isso, veja os sensores no mapa.';
 export const GAP_NOTE='Faixas em cinza uniforme não tiveram passagem do satélite no período; não indicam fumaça nem nuvem.';
 export const GEMINI_UNAVAILABLE='Descrição automática indisponível nesta atualização.';
 const FORBIDDEN=['saude','perig','evit','recomend','risco','toxic','culpa','responsav','garimp','fazend','agro','pecuar','queimad','incendi','desmat','origem','causad','provocad','criminos','ilegal','respir','alerta'];
@@ -112,21 +112,23 @@ export function manausTime(iso){
  const d=new Date(Date.parse(iso)-4*HOUR),p=n=>String(n).padStart(2,'0');
  return {date:p(d.getUTCDate())+'/'+p(d.getUTCMonth()+1),time:p(d.getUTCHours())+'h'+p(d.getUTCMinutes())};
 }
-const REGIONAL={densa:'Há fumaça densa visível sobre parte do Amazonas.',moderada:'Há fumaça moderada visível sobre parte do Amazonas.',leve:'Há fumaça leve visível em áreas do Amazonas.',nao_visivel:'Não há fumaça visível na imagem do Amazonas, nas áreas em que as nuvens permitem ver a superfície.',indeterminado:'Não foi possível identificar com segurança se há fumaça na imagem do Amazonas.'};
-const MANAUS={densa:'Sobre Manaus e arredores, há fumaça densa visível.',moderada:'Sobre Manaus e arredores, há fumaça moderada visível.',leve:'Sobre Manaus e arredores, há fumaça leve visível.',nao_visivel:'Sobre Manaus e arredores, não há fumaça visível nas áreas sem nuvens.',indeterminado:'Sobre Manaus e arredores, não foi possível identificar com segurança se há fumaça.'};
-const CLOUDS={poucas:'Há poucas nuvens nas imagens.',parciais:'Nuvens cobrem parte das imagens e podem esconder fumaça.',muitas:'Muitas nuvens cobrem as imagens; a fumaça pode estar escondida.'};
-export const DISAGREEMENT='A leitura da imagem sobre Manaus não combinou com a estimativa de partículas do modelo CAMS para o horário da passagem. Por isso, a situação sobre Manaus aparece como indeterminada.';
+// Legenda curta: horário, uma linha com o resultado (fumaça + nuvens) e o aviso. A faixa cinza é explicada na atribuição.
+const SMOKE_LABEL={densa:'fumaça densa',moderada:'fumaça moderada',leve:'fumaça leve',nao_visivel:'sem fumaça visível',indeterminado:'sem conclusão sobre fumaça'};
+const SMOKE_BOTH={densa:'Fumaça densa visível no Amazonas, inclusive sobre Manaus.',moderada:'Fumaça moderada visível no Amazonas, inclusive sobre Manaus.',leve:'Fumaça leve visível no Amazonas, inclusive sobre Manaus.',nao_visivel:'Nenhuma fumaça visível no Amazonas nem sobre Manaus.',indeterminado:'Não foi possível identificar fumaça com segurança no Amazonas nem sobre Manaus.'};
+const CLOUDS={poucas:'Poucas nuvens.',parciais:'Nuvens em parte da imagem podem esconder fumaça.',muitas:'Muitas nuvens cobrem a região e podem esconder fumaça.'};
+export const DISAGREEMENT='Sobre Manaus, a imagem não combinou com o modelo CAMS; por isso fica sem conclusão.';
+export function smokeSentence(c){return c.fumaca_regional===c.fumaca_manaus?SMOKE_BOTH[c.fumaca_regional]:`Amazonas: ${SMOKE_LABEL[c.fumaca_regional]}. Manaus: ${SMOKE_LABEL[c.fumaca_manaus]}.`;}
 export function timeSentence(pass){
  const a=manausTime(pass.start),b=manausTime(pass.end);
- return pass.start===pass.end?`Passagem do Sentinel-3 em ${a.date} às ${a.time} (horário de Manaus).`:`Composição de passagens do Sentinel-3 entre ${a.date} às ${a.time} e ${b.date} às ${b.time} (horário de Manaus).`;
+ if(pass.start===pass.end)return `Imagem do Sentinel-3 de ${a.date} às ${a.time} (horário de Manaus).`;
+ return a.date===b.date?`Imagem do Sentinel-3 de ${a.date}, entre ${a.time} e ${b.time} (horário de Manaus).`:`Imagem do Sentinel-3 entre ${a.date} às ${a.time} e ${b.date} às ${b.time} (horário de Manaus).`;
 }
 export function buildCaption({pass,classification,conferencia}){
- const lines=[timeSentence(pass),GAP_NOTE];
+ const lines=[timeSentence(pass)];
  if(!classification)lines.push(GEMINI_UNAVAILABLE);
  else{
-  lines.push(REGIONAL[classification.fumaca_regional],MANAUS[classification.fumaca_manaus],CLOUDS[classification.nuvens]);
+  lines.push(smokeSentence(classification)+' '+CLOUDS[classification.nuvens]);
   if(conferencia==='discordancia')lines.push(DISAGREEMENT);
-  if(classification.descricao)lines.push(classification.descricao);
  }
  lines.push(NOTICE);return lines;
 }
@@ -139,7 +141,7 @@ export function fotoView(state,now=Date.now(),configured=true){
  const ageHours=(now-Date.parse(state.pass.end))/HOUR;
  const images=Object.fromEntries(Object.keys(RECORTES).filter(k=>state.images[k]).map(k=>{const b=state.images[k].bbox??RECORTES[k].bbox;return [k,{label:RECORTES[k].label,bounds:[[b[1],b[0]],[b[3],b[2]]],url:'/api/foto-imagem?recorte='+k+'&v='+state.version,width:state.images[k].width,height:state.images[k].height,bytes:state.images[k].bytes,alt:altText(k,state.pass)}];}));
  const c=state.classification;
- return {...base,available:Object.keys(images).length===2,pass:{...state.pass,startManaus:manausTime(state.pass.start),endManaus:manausTime(state.pass.end),manausManaus:state.pass.manaus?manausTime(state.pass.manaus):null},images,classification:c?{fumaca_regional:c.fumaca_regional,fumaca_manaus:c.fumaca_manaus,nuvens:c.nuvens,confianca:c.confianca}:null,classifier:{model:'gemini-2.5-flash',status:c?'ok':'indisponivel'},conferencia:{status:state.conferencia,aod:state.aod?.value??null,aodTime:state.aod?.time??null,source:'CAMS Global via Open-Meteo (AOD 550 nm)',note:'Limiares heurísticos, ainda não calibrados.'},caption:state.caption,attribution:ATTRIBUTION(new Date(state.pass.end).getUTCFullYear()),stale:ageHours>STALE_HOURS,ageHours:Math.round(ageHours),source:'Copernicus Sentinel-3 OLCI (~300 m) · Sentinel Hub (CDSE)'};
+ return {...base,available:Object.keys(images).length===2,pass:{...state.pass,startManaus:manausTime(state.pass.start),endManaus:manausTime(state.pass.end),manausManaus:state.pass.manaus?manausTime(state.pass.manaus):null},images,classification:c?{fumaca_regional:c.fumaca_regional,fumaca_manaus:c.fumaca_manaus,nuvens:c.nuvens,confianca:c.confianca}:null,classifier:{model:'gemini-2.5-flash',status:c?'ok':'indisponivel'},conferencia:{status:state.conferencia,aod:state.aod?.value??null,aodTime:state.aod?.time??null,source:'CAMS Global via Open-Meteo (AOD 550 nm)',note:'Limiares heurísticos, ainda não calibrados.'},caption:buildCaption({pass:state.pass,classification:c??null,conferencia:state.conferencia}),attribution:ATTRIBUTION(new Date(state.pass.end).getUTCFullYear()),stale:ageHours>STALE_HOURS,ageHours:Math.round(ageHours),source:'Copernicus Sentinel-3 OLCI (~300 m) · Sentinel Hub (CDSE)'};
 }
 // Resumo para o agente: sem imagem, sem URLs.
 export function agentSummary(view){
