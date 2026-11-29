@@ -9,7 +9,7 @@ export const GEMINI_URL='https://generativelanguage.googleapis.com/v1beta/models
 export const AOD_URL='https://air-quality-api.open-meteo.com/v1/air-quality?latitude=-3.0509033&longitude=-60.0961954&hourly=aerosol_optical_depth&domains=cams_global&timezone=UTC&timeformat=unixtime&past_days=2&forecast_days=1';
 export const RECORTES={
  amazonas:{label:'Amazonas',bbox:[-74.5,-10.5,-55.4,2.9],width:1450}, // estado com ~0,6° de margem; ≤1500 m/px (limite do S3 OLCI)
- manaus:{label:'Manaus',bbox:[-61.2,-4.2,-59.0,-2.2],width:1000}
+ manaus:{label:'Manaus',bbox:[-61.5,-4.0,-58.5,-1.4],width:1000} // município inteiro com margem; ~330 m/px
 };
 export const IMAGE_PATH=recorte=>'pytu/foto-do-dia/'+recorte+'.jpg';
 export const DOC_PATH='pytu/foto-do-dia.json';
@@ -137,7 +137,7 @@ export function fotoView(state,now=Date.now(),configured=true){
  const base={configured,available:false,error:state?.error??null,lastCheck:state?.lastCheck?new Date(state.lastCheck).toISOString():null};
  if(!configured||!state?.pass||!state?.images)return base;
  const ageHours=(now-Date.parse(state.pass.end))/HOUR;
- const images=Object.fromEntries(Object.keys(RECORTES).filter(k=>state.images[k]).map(k=>[k,{label:RECORTES[k].label,bounds:[[RECORTES[k].bbox[1],RECORTES[k].bbox[0]],[RECORTES[k].bbox[3],RECORTES[k].bbox[2]]],url:'/api/foto-imagem?recorte='+k+'&v='+state.version,width:state.images[k].width,height:state.images[k].height,bytes:state.images[k].bytes,alt:altText(k,state.pass)}]));
+ const images=Object.fromEntries(Object.keys(RECORTES).filter(k=>state.images[k]).map(k=>{const b=state.images[k].bbox??RECORTES[k].bbox;return [k,{label:RECORTES[k].label,bounds:[[b[1],b[0]],[b[3],b[2]]],url:'/api/foto-imagem?recorte='+k+'&v='+state.version,width:state.images[k].width,height:state.images[k].height,bytes:state.images[k].bytes,alt:altText(k,state.pass)}];}));
  const c=state.classification;
  return {...base,available:Object.keys(images).length===2,pass:{...state.pass,startManaus:manausTime(state.pass.start),endManaus:manausTime(state.pass.end),manausManaus:state.pass.manaus?manausTime(state.pass.manaus):null},images,classification:c?{fumaca_regional:c.fumaca_regional,fumaca_manaus:c.fumaca_manaus,nuvens:c.nuvens,confianca:c.confianca}:null,classifier:{model:'gemini-2.5-flash',status:c?'ok':'indisponivel'},conferencia:{status:state.conferencia,aod:state.aod?.value??null,aodTime:state.aod?.time??null,source:'CAMS Global via Open-Meteo (AOD 550 nm)',note:'Limiares heurísticos, ainda não calibrados.'},caption:state.caption,attribution:ATTRIBUTION(new Date(state.pass.end).getUTCFullYear()),stale:ageHours>STALE_HOURS,ageHours:Math.round(ageHours),source:'Copernicus Sentinel-3 OLCI (~300 m) · Sentinel Hub (CDSE)'};
 }
@@ -192,7 +192,7 @@ export function createFotoCollector({read,write,readImage,writeImage,request=fet
     const aod=passes.manaus?aodAt(aodRaw,passes.manaus):null;
     const checked=crossCheck(classification,aod?.value);
     try{await writeImage(IMAGE_PATH('amazonas'),amazonas.bytes);await writeImage(IMAGE_PATH('manaus'),manaus.bytes);}catch(e){console.error('PYTU: foto do dia, armazenamento:',/HTTP \d{3}/.exec(e.message)?.[0]??e.name);throw Object.assign(Error('storage'),{code:'storage'});}
-    updated={...updated,pass:passes,version:Date.parse(passes.end).toString(36),images:{amazonas:{width:amazonas.width,height:amazonas.height,bytes:amazonas.bytes.length},manaus:{width:manaus.width,height:manaus.height,bytes:manaus.bytes.length}},classification:checked.classification,conferencia:checked.conferencia,aod,caption:buildCaption({pass:passes,...checked}),collectedAt:new Date(now()).toISOString(),error:null};
+    updated={...updated,pass:passes,version:Date.parse(passes.end).toString(36),images:{amazonas:{width:amazonas.width,height:amazonas.height,bytes:amazonas.bytes.length,bbox:RECORTES.amazonas.bbox},manaus:{width:manaus.width,height:manaus.height,bytes:manaus.bytes.length,bbox:RECORTES.manaus.bbox}},classification:checked.classification,conferencia:checked.conferencia,aod,caption:buildCaption({pass:passes,...checked}),collectedAt:new Date(now()).toISOString(),error:null};
    }
   }catch(e){updated.error=ERRORS[e.code]??ERRORS.process;console.error('PYTU: foto do dia',e.code??e.name);}
   await write(updated,lease.etag);
