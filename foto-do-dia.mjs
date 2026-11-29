@@ -130,9 +130,16 @@ export function fotoView(state,now=Date.now(),configured=true){
  return {...base,available:Object.keys(images).length===2,pass:{...state.pass,startManaus:manausTime(state.pass.start),endManaus:manausTime(state.pass.end),manausManaus:state.pass.manaus?manausTime(state.pass.manaus):null},images,classification:c?{fumaca_regional:c.fumaca_regional,fumaca_manaus:c.fumaca_manaus,nuvens:c.nuvens,confianca:c.confianca}:null,classifier:{model:'gemini-2.5-flash',status:c?'ok':'indisponivel'},conferencia:{status:state.conferencia,aod:state.aod?.value??null,aodTime:state.aod?.time??null,source:'CAMS Global via Open-Meteo (AOD 550 nm)',note:'Limiares heurísticos, ainda não calibrados.'},caption:buildCaption({pass:state.pass,classification:c??null,conferencia:state.conferencia}),attribution:ATTRIBUTION(new Date(state.pass.end).getUTCFullYear()),stale:ageHours>STALE_HOURS,ageHours:Math.round(ageHours),source:'Copernicus Sentinel-3 OLCI (~300 m) · Sentinel Hub (CDSE)'};
 }
 // Resumo para o agente: sem imagem, sem URLs.
+// Com muitas nuvens, "não visível" não significa ausência de fumaça: para o agente, vira indeterminado.
+export function agentCategories(c){
+ if(!c)return {categorias:null,nuvensImpedemAvaliar:false};
+ if(c.nuvens!=='muitas')return {categorias:c,nuvensImpedemAvaliar:false};
+ const fix=v=>v==='nao_visivel'?'indeterminado':v;
+ return {categorias:{...c,fumaca_regional:fix(c.fumaca_regional),fumaca_manaus:fix(c.fumaca_manaus)},nuvensImpedemAvaliar:[c.fumaca_regional,c.fumaca_manaus].includes('nao_visivel')};
+}
 export function agentSummary(view){
  if(!view?.available)return {disponivel:false,configurada:!!view?.configured};
- return {disponivel:true,fonte:'Copernicus Sentinel-3',significado:'Fumaça visível de cima no horário da passagem; não é qualidade do ar.',passagensManaus:{inicio:view.pass.startManaus,fim:view.pass.endManaus,sobreManaus:view.pass.manausManaus},categorias:view.classification,classificacaoDisponivel:!!view.classification,conferenciaCAMS:view.conferencia.status,desatualizada:view.stale,idadeHoras:view.ageHours,legenda:view.caption};
+ return {disponivel:true,fonte:'Copernicus Sentinel-3',significado:'Fumaça visível de cima no horário da passagem; não é qualidade do ar.',passagensManaus:{inicio:view.pass.startManaus,fim:view.pass.endManaus,sobreManaus:view.pass.manausManaus},...agentCategories(view.classification),classificacaoDisponivel:!!view.classification,conferenciaCAMS:view.conferencia.status,desatualizada:view.stale,idadeHoras:view.ageHours,legenda:view.caption};
 }
 
 // --- Coleta ---

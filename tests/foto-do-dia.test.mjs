@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {DocumentConflict} from '../document-store.mjs';
-import {toMercator,mercatorBox,processBody,catalogBody,summarizePasses,isNewPass,collectionDue,validateClassification,validateDescription,crossCheck,aodAt,buildCaption,manausTime,timeSentence,NOTICE,GAP_NOTE,collectionWindow,AOD_SMOKE_MIN,AOD_CLEAR_MAX,createFotoCollector,fotoView,agentSummary,parseGemini,geminiBody,parseRecorte,PROCESS_URL,CATALOG_URL,TOKEN_URL,GEMINI_URL,RECORTES,ATTRIBUTION} from '../foto-do-dia.mjs';
+import {toMercator,mercatorBox,processBody,catalogBody,summarizePasses,isNewPass,collectionDue,validateClassification,validateDescription,crossCheck,aodAt,buildCaption,manausTime,timeSentence,NOTICE,GAP_NOTE,collectionWindow,AOD_SMOKE_MIN,AOD_CLEAR_MAX,createFotoCollector,fotoView,agentSummary,agentCategories,parseGemini,geminiBody,parseRecorte,PROCESS_URL,CATALOG_URL,TOKEN_URL,GEMINI_URL,RECORTES,ATTRIBUTION} from '../foto-do-dia.mjs';
 import {supabaseObjectUrl} from '../media-store.mjs';
 import handler from '../api/index.mjs';
 const fixture=name=>readFile(new URL('./fixtures/'+name,import.meta.url),'utf8').then(JSON.parse);
@@ -184,4 +184,13 @@ test('visão usa o recorte gravado com cada imagem, não o recorte atual do cód
  assert.deepEqual(m.doc.value.images.manaus.bbox,RECORTES.manaus.bbox);assert.deepEqual(view.images.manaus.bounds,[[RECORTES.manaus.bbox[1],RECORTES.manaus.bbox[0]],[RECORTES.manaus.bbox[3],RECORTES.manaus.bbox[2]]]);
  const old={...m.doc.value,images:{...m.doc.value.images,manaus:{...m.doc.value.images.manaus,bbox:[-61.2,-4.2,-59,-2.2]}}};
  assert.deepEqual(fotoView(old,after()).images.manaus.bounds,[[-4.2,-61.2],[-2.2,-59]]);
+});
+test('agente: com muitas nuvens, não visível vira indeterminado (nuvens impedem avaliar)',()=>{
+ const cloudy={fumaca_regional:'nao_visivel',fumaca_manaus:'nao_visivel',nuvens:'muitas',confianca:'alta'};
+ assert.deepEqual(agentCategories(cloudy),{categorias:{...cloudy,fumaca_regional:'indeterminado',fumaca_manaus:'indeterminado'},nuvensImpedemAvaliar:true});
+ const smoke={...cloudy,fumaca_regional:'densa'};
+ assert.deepEqual(agentCategories(smoke).categorias,{...smoke,fumaca_manaus:'indeterminado'});
+ const clear={...cloudy,nuvens:'poucas'};
+ assert.deepEqual(agentCategories(clear),{categorias:clear,nuvensImpedemAvaliar:false});
+ assert.deepEqual(agentCategories(null),{categorias:null,nuvensImpedemAvaliar:false});
 });
